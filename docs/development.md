@@ -97,7 +97,8 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 | Run from source | `pnpm dev search <conn> -c am-core --since 30m` | no build; quickest loop |
 | Use it like the real thing | `pnpm build && pnpm link --global` → `plog …` anywhere; undo with `pnpm unlink --global` | the working copy is what `plog` runs, for trying it in Claude Code / Codex sessions |
 | Test the exact artifact | `pnpm pack` → `npm i -g ./autumnfallenwang-plog-<ver>.tgz` | what users will install (the homeportal `pack` step; the release names it `plog-<ver>.tgz`) |
-| Before every commit | `pnpm lint && pnpm typecheck && pnpm test` | same as CI (CI also builds, smoke-runs `dist/cli.js`, packs, and runs the no-secrets check on the package) |
+| Before every push | `pnpm lint && pnpm typecheck && pnpm test` | CI doesn't run on pushes to `main`, so this is the check between releases |
+| Full CI on demand | `gh workflow run ci.yml` (or the Actions tab) | the same jobs as a release: three OSes, build, smoke run, pack, no-secrets check on the package |
 | Help changed on purpose | `pnpm test -u`, then review the changed files in `test/cli/help-snapshots/` | the snapshots are the review of the command surface |
 | Format | `pnpm lint:fix` | Biome formats code and JSON only (`files.includes` in `biome.json`); left to itself, Biome 2.6 also rewrites Markdown |
 | Live check, by hand | `pnpm test:live` with a local profile | read-only, small windows; results go in progress.md |
@@ -115,7 +116,7 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
    - `plog skill install` tested into a temp HOME for each `--for` and `--scope`, including the version-mismatch refusal.
    - before each release: a short manual try in Claude Code and in Codex (one look-back question, one live tail), logged in progress.md.
 6. **Live (opt-in, local):** a few read-only commands against a real profile; never in CI, so GitHub holds no tenant secrets.
-7. **OS and Node matrix:** CI runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22.12, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.
+7. **OS and Node matrix:** CI runs on `v*` tags, pull requests (Dependabot's included) and on demand, not on every push. It runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22.12, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.
 
 ## Docs flow (home apps style)
 

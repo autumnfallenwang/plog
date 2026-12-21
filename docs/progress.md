@@ -6,6 +6,7 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-21
 
+- **CI triggers:** CI no longer runs on every push to `main`; it runs on `v*` tags, pull requests (so Dependabot's updates are tested), by hand (`gh workflow run ci.yml`), and from other workflows (the M7 release workflow will reuse it). Local checks before each push cover the time between releases. Actions on this public repo cost nothing either way; this keeps runs to the moments that matter.
 - **M2 done:** CI run 50886878502 on commit 9f5c5f8 passed on all four jobs (Ubuntu, macOS and Windows with Node 22.12; Ubuntu with the current LTS), 208 tests each, and the no-secrets check on the repo, `dist/` and the package.
 - **M2 scaffold** (9f5c5f8): `package.json` (`@autumnfallenwang/plog` 0.1.0-dev, pnpm 10.29.3, Node 22.12+ because commander 15 needs it), TypeScript 7, tsup 9, Vitest 5, Biome 2.6 (limited to code and JSON: it also rewrites Markdown), commander 15 as the only runtime dependency.
   - Help framework: one spec per command (`src/commands/`) rendered as `-h`, `-hh`, `-hhh`, `--help --json`, group help, root help and `plog help <topic>`; shared options and help flags taken out of argv first, so they work anywhere on the line; commander parses each command's own options; errors in the what/why/try form with did-you-mean, and exit codes 1 and 2 as in [ADR 0019](adr/0019-shared-options-exit-codes-home.md).

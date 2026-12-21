@@ -1,9 +1,14 @@
 name: CI
 
+# Not on every push: on release tags, on pull requests (Dependabot's included), by hand
+# (Actions tab, or: gh workflow run ci.yml), and from other workflows (release.yml, M7).
+# Between releases, run `pnpm lint && pnpm typecheck && pnpm test` before pushing.
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
