@@ -1,6 +1,6 @@
-# Design: plog v1
+# Design: plog v0.1
 
-What plog v1 is and how it behaves. Why it exists: [background.md](background.md). The decisions behind it: [adr/](adr/). Later features: [later-features.md](later-features.md). How it's built and released: [development.md](development.md).
+What plog v0.1, the first version, is and how it behaves. Why it exists: [background.md](background.md). The decisions behind it: [adr/](adr/). Later features: [later-features.md](later-features.md). How it's built and released: [development.md](development.md).
 
 **Updated:** 2026-12-21
 
@@ -20,14 +20,22 @@ Out of scope: running log backends (ELK, Loki), journey testing, writing to tena
 5. **Filter on the tenant.** Level, query and transaction filters go into the API request, not applied after download.
 6. **Respect the shared rate limit.** 60 requests/min per environment, shared with every other reader; pace by the rate-limit headers.
 7. **Read-only.** plog never writes to a tenant.
-8. **Small releases.** v1 has only the core commands; each later release is used in real work before the next.
+8. **Small releases.** v0.1 has only the core commands; each later release is used in real work before the next.
 9. **First-hand only.** No frodo-cli or frodo-lib: no dependency, no calls to a `frodo` binary, no frodo connection profiles, no copied code. plog calls the PAIC REST APIs itself (`/monitoring/logs*`, the AM token endpoint) and keeps its own profiles.
 10. **The skill ships with the CLI.** An official agent skill lives in the same repo, carries the same version, and is updated in the same change as any command or option. It's tested like code.
 11. **Help explains itself.** Anyone, person or agent, can learn a command fully from `--help` alone: what it does, every option, examples, output, exit codes, traps. Errors say what was wrong and show the fixed command.
 
 ## Configuration
 
-`~/.plog/connections.json` (mode 600), separate from pctl. One profile per environment; at least one credential type.
+plog keeps its files in its own folder, `~/.plog/` by default, separate from pctl. `PLOG_HOME` or `--home <dir>` moves it ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)).
+
+| File | What |
+|---|---|
+| `connections.json` (mode 600) | connection profiles |
+| `noise.json` | optional: your own additions to the noise list (format settled in M4) |
+| `cache/` | each profile's log source list, so a search doesn't spend a request on it |
+
+One profile per environment; at least one credential type.
 
 | Field | Needed for | Notes |
 |---|---|---|
@@ -36,9 +44,9 @@ Out of scope: running log backends (ELK, Loki), journey testing, writing to tena
 | `sa_id`, `sa_jwk` | `token` | service account; kept for current `token` use and future features |
 | `description` | – | free text |
 
-Secrets can also come from environment variables (`PLOG_<NAME>_LOG_API_SECRET`, `PLOG_<NAME>_SA_JWK`) instead of the file. `conn show` masks them.
+Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). `conn show` masks secrets.
 
-## v1 commands
+## v0.1 commands
 
 ```
 plog
@@ -49,7 +57,7 @@ plog
 └── skill    install | show   (the bundled agent skill)
 ```
 
-Common options: `-v/--verbose` (more stderr detail), `-h/--help`.
+Shared options, on every command: `-v/--verbose` (more detail on stderr), `--home <dir>` (plog's folder), the help flags (`-h`, `-hh`, `-hhh`, `--help --json`) and `--version`. Everything else belongs to a command ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)).
 
 ### conn
 
@@ -68,7 +76,10 @@ plog conn delete <name> [--force] [-v]
 
 - `add` validates by default: log key → `GET /monitoring/logs/sources`; service account → token grant. `--no-validate` skips it.
 - `validate` reports each credential separately (log key: sources list; SA: granted scopes, expiry).
-- Difference from pctl: pctl's `conn add -c <config>` is `--from-file` here, because `-c` means `--source` in the log commands.
+- Differences from pctl: pctl's `conn add -c <config>` is `--from-file` here, because `-c` means `--source` in the log commands. The service account is optional ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)), and pctl's `--admin-username`/`--admin-password` are not carried over: plog never stores admin passwords.
+- `--from-file` reads a YAML file with pctl's keys (`platform`, `sa_id`, `sa_jwk` or `sa_jwk_file`, `log_api_key`, `log_api_secret`, `description`), so a pctl connection file works unchanged; admin fields in it are ignored with a warning. Options given on the command line win over the file.
+- `add` refuses a name that already exists (delete it first).
+- `delete` asks for confirmation on a terminal. When stdin isn't a terminal (an agent, a script) it refuses and says to add `--force`, instead of waiting for an answer that never comes.
 
 ### token
 
@@ -93,12 +104,16 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
             [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict] [-v]
 ```
 
-- **Window:** `--from/--to` (ISO 8601, UTC) or `--since 30m|2h|3d`; one of them is required. Windows over 24 h are split into 24 h requests. Retention is 30 days; older parts are reported as skipped.
-- **Sources:** `-c` takes one or more log sources (`am-core`, `idm-config`, `environment-access`, …); unknown names are rejected using the tenant's own source list.
+- **Window** ([ADR 0018](adr/0018-time-input.md)): `--since 30m|2h|3d` (ending now) or both `--from` and `--to`. Exactly one form is required; giving both is an error, never a silent choice.
+  - Times need a zone: `2026-12-16T11:05:00Z`, or an offset such as `2026-12-16T06:05:00-05:00`, converted to UTC. A time without a zone, or a date alone, is refused with the corrected command.
+  - `--from` must be before `--to`; a `--to` more than a minute in the future is refused.
+  - The summary shows the window in UTC; `-v` also prints it in local time on stderr.
+  - Windows over 24 h are split into 24 h requests. Retention is 30 days; older parts are skipped and reported (the `retention` warning).
+- **Sources:** `-c` takes one or more log sources (`am-core`, `idm-config`, `environment-access`, …). Unknown names are rejected using the tenant's own source list, cached per profile in `cache/` and fetched again only when a name isn't in it, so a search doesn't spend one of the shared requests on it. Several sources go in one request if the API accepts that (checked live in M4, plan Q7); otherwise plog sends one request per source and `covered` is given per source.
 - **Filters, all on the tenant:**
   - `-q` is passed as `_queryFilter` unchanged (paths must start with `/`; checked before sending).
   - `--txid` is passed as `transactionId`.
-  - `--level` becomes a filter: JSON sources `/payload/level eq "<LEVEL>"`; text sources (`am-core`, `idm-core`) `/payload co "<LEVEL>"` with the product's level names (ERROR / SEVERE / WARNING …).
+  - `--level` keeps that level and everything more severe (`warn` = warnings and errors), as in every log tool; `all`, the default, sends no level filter. It becomes a tenant-side filter: on JSON payloads the level field (`/payload/level eq "ERROR" or …`), on text payloads a text match with the product's level names (`/payload co "SEVERE"`; `idm-core` lines carry the level inside the line, not at its start). `co` ignores case, so a text match also catches lines that merely mention the word; the help says so. Which sources carry text, and how one request covers sources of both kinds, is settled by the live check at the start of M4 (plan Q6, Q7).
   - The noise filter is the only client-side filter: plog's own list of loggers that flood our tenants, built from what we observe and editable in config. `--no-noise-filter` turns it off.
 - **Output:** `<dir>/events.jsonl` (default `./plog-out/<name>-search-<UTC time>/`), one event per line as returned (`timestamp`, `type`, `source`, `payload`), written page by page. stdout:
 
@@ -108,14 +123,16 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
    "filters": {"query": "/payload/level eq \"ERROR\"", "txid": null, "noise_filter": true},
    "events": 97, "pages": 1, "requests": 1, "rate_limit_waits": 0, "seconds": 2,
    "truncated": false, "covered": {"first": "2026-12-16T11:05:02Z", "last": "2026-12-16T11:29:51Z"},
-   "file": "plog-out/<name>-search-20261221T180000Z/events.jsonl"}
+   "warnings": [], "file": "plog-out/<name>-search-20261221T180000Z/events.jsonl"}
   ```
 - **Warnings** (a `warnings` array in the summary, never silent):
-  - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so the end may be incomplete.
-  - `split_entries`: the source stores large JSON events as two text/plain entries; plog counts the fragments it saw (the file keeps them as returned) and the help shows the `or /payload co "…"` filter form that catches both halves. Re-joining them is left for a later release.
+  - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so its last minutes may be incomplete. The warning gives that span. It is expected on every `--since` search (they end now); the help and the skill say so, so an agent doesn't treat it as a failure.
+  - `field_filter_split`: the filter uses a JSON field path (from `-q`, or `--level` on a JSON source). The tenant stores large JSON events as two text/plain entries, which a field filter can't match, so plog can't see or count what it missed; the warning shows the `… or /payload co "…"` form that catches both halves.
+  - `split_entries`: fragments of split events did arrive (no field filter); plog counts them, and the file keeps them as returned. How a fragment is recognised is settled by the M4 live check (plan Q8); re-joining them is left for a later release.
   - `retention`: part of the window is older than 30 days and was skipped.
-- **Limits:** `--max-events` caps the run (default: none when writing to a file). When a cap or error stops the run early, `truncated` is `true` with `reason`, and `covered` shows the span actually fetched (results come oldest first).
-- **Exit codes:** 0 done (including 0 events or truncated); 2 usage error; 3 authentication error; 4 API error after retries; 5 truncated with `--strict`.
+- **Requests:** paced from the `X-RateLimit-*` headers; each request times out after 60 s (the tenant's own limit) and is retried with backoff.
+- **Limits:** `--max-events` caps the run (default: no cap; events always go to a file). When a cap or error stops the run early, `truncated` is `true` with `reason`, and `covered` shows the span actually fetched (results come oldest first).
+- **Exit codes:** 0 done (including 0 events or truncated); 1 any other failure (for example the output can't be written); 2 usage error (bad options, unknown profile, a profile without the needed credential); 3 authentication error; 4 API error after retries; 5 truncated with `--strict`.
 
 ### tail
 
@@ -124,15 +141,16 @@ plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
           [-o <file.jsonl>] [--duration <dur>] [--echo [--no-mask]] [-v]
 ```
 
-- Polls `/monitoring/logs/tail` per source within the rate limit; de-duplicates events (the endpoint re-sends batches); keeps going through 429s and network errors with backoff.
+- Polls `/monitoring/logs/tail` with all sources in one request (the endpoint takes a comma-separated list), paced from the rate-limit headers so other readers keep their share; de-duplicates events (the endpoint re-sends batches); keeps going through 429s and network errors with backoff. The poll interval is settled in M5.
 - Writes events to the file (default `./plog-out/<name>-tail-<UTC time>.jsonl`); stops after `--duration` or on Ctrl-C, then prints the JSON summary (events per source, duplicates dropped, errors, gaps).
 - stdout during the run: one progress line per minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`). `--echo` prints the events instead, for a person watching, **masked by default** (tokens, JWTs, emails, `Authorization` values); `--no-mask` shows them raw. The file always keeps events as returned.
 - Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
+- Exit codes: 0 stopped by `--duration` or Ctrl-C; 1 other failure; 2 usage; 3 auth; 4 gave up after repeated API errors.
 
 ### skill
 
 ```
-plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]
+plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]   (defaults: claude, user)
 plog skill show [--path]
 ```
 
@@ -163,8 +181,8 @@ plog keeps the same flags (familiar to anyone who uses frodo) and puts examples 
 | Flag | Shows | Who it's for |
 |---|---|---|
 | `-h`, `--help` | everything about **this command**: usage, description, its own options, examples (3+), output, exit codes, notes, see also | the default; enough to use the command correctly |
-| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Connection (`--config`), Output (`-o`, `--format`, `--mask`), Runtime (`-v`, `--strict`) | when changing defaults that apply to every command |
-| `-hhh`, `--help-all` | `-hh` plus **environment variables** with their precedence (`PLOG_CONFIG` … "overridden by `--config`"), the full output field reference, and every example | complete reference, also what `--help --json` returns |
+| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). `--mask` and `--fields` join them in v0.2 | when changing defaults that apply to every command |
+| `-hhh`, `--help-all` | `-hh` plus **environment variables** with their precedence (`PLOG_HOME` … "overridden by `--home`"; `PLOG_<NAME>_LOG_API_SECRET` … "used instead of the profile's value"), the full output field reference, and every example | complete reference, also what `--help --json` returns |
 
 A command that needs only a log key, only a service account, or both says so on one line (like frodo's "Deployment:" line), for example `Needs: log API key`.
 
@@ -204,12 +222,13 @@ OUTPUT
   files:  <out>/events.jsonl, one event per line, written as pages arrive
 
 EXIT CODES
-  0 done (also when 0 events or truncated)  2 usage  3 auth  4 API error  5 truncated with --strict
+  0 done (also when 0 events or truncated)  1 other failure  2 usage  3 auth  4 API error  5 truncated with --strict
 
 NOTES
-  - Events reach the API 1–3 minutes late; a window ending "now" may be incomplete.
+  - Events reach the API 1–3 minutes late; a window ending "now" may be incomplete, so every --since
+    search carries a recent_window warning. That is expected.
   - Results come oldest first: if truncated, the newest events are the ones missing; check "covered".
-  - Text sources (am-core, idm-core) need -q '/payload co "..."'; JSON sources use field paths.
+  - Text payloads (idm-core lines) need -q '/payload co "..."'; JSON payloads use field paths.
 
 SEE ALSO
   plog tail, plog help filters, plog help sources, plog help time
@@ -243,6 +262,9 @@ error: search needs a time window.
 ```
 
 Planned messages include:
+- a time without a zone, or a date alone (with the same time written in UTC);
+- both `--since` and `--from/--to`, or only one of `--from`/`--to`;
+- an unknown profile (with `plog conn list`);
 - an unknown source (with the tenant's list and a "did you mean");
 - a filter path without its leading `/` (with the fixed filter);
 - `--level` on an unknown payload shape;
@@ -251,7 +273,7 @@ Planned messages include:
 - rate-limited (with how long plog waited);
 - a truncated result under `--strict` (with the covered span and how to narrow).
 
-## Agent skill (ships with v1)
+## Agent skill (ships with v0.1)
 
 The skill follows the Agent Skills format (a folder with `SKILL.md`: YAML front matter with `name` and `description`, then instructions; extra files loaded only when needed). Lesson from pctl and the frodo skill: a skill kept in a separate repo went stale (one documented a version we had already replaced, one taught the `--from/--to` mistake). So this one lives in the plog repo, is versioned with it, and is checked by tests.
 
@@ -269,7 +291,7 @@ skills/plog/
 1. **When to use:** any question about what happened in a PAIC tenant (errors, failed logins, config changes, restarts), before guessing from code.
 2. **Core workflow:** pick a window and sources → filter on the tenant (`--level`, `-q`, `--txid`) → `search` to a file → read the JSON summary → query the file (jq / later `stats`, `patterns`) → narrow and repeat. Never print raw events into the conversation.
 3. **Live tests:** start `tail -o file` in the background before the test, slice the file afterwards; wait 3 minutes for late events.
-4. **Rules:** plog is read-only; never echo secrets or raw payloads (they hold tokens and personal data); check `truncated` and `covered` before concluding "nothing happened"; share the 60 requests/min (one tail per environment).
+4. **Rules:** plog is read-only; never echo secrets or raw payloads (they hold tokens and personal data); check `truncated`, `covered` and `warnings` before concluding "nothing happened" (a `recent_window` warning on a `--since` search is expected); share the 60 requests/min (one tail per environment).
 5. **Pointers:** to the four reference files.
 
 Front matter carries the plog version (`metadata: {plog-version: 0.1.0}`) so `install` and `-v` can compare.
@@ -280,10 +302,10 @@ Day-1 checks (see [development.md](development.md#tests)): every command and opt
 
 | Release | Adds | Why then |
 |---|---|---|
-| v1 | `conn`, `token`, `search`, `tail`, `skill` + the official skill | correct, agent-safe basics, usable by agents from day one |
-| v2 (skill updated with each) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also work on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
-| v3 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
-| v4 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `incident` (outage window, changes, restarts, top errors → report) | live troubleshooting and one-command investigations |
+| v0.1 | `conn`, `token`, `search`, `tail`, `skill` + the official skill | correct, agent-safe basics, usable by agents from day one |
+| v0.2 (skill updated with each) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also work on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
+| v0.3 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
+| v0.4 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `incident` (outage window, changes, restarts, top errors → report) | live troubleshooting and one-command investigations |
 | later | `query` (SQL over saved files, DuckDB), `ship` (example Filebeat / Alloy / OTel Collector configs), `doctor` | when real use needs them |
 
 ## Open questions

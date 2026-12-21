@@ -9,7 +9,7 @@ We know many useful features (summaries, traces, change history, live watch, inc
 
 ## Decision
 
-v1 has only `conn`, `token`, `search`, `tail` and `skill`. Then: v0.2 `stats` and `patterns`; v0.3 `trace` and `changes`; v0.4 `watch` (with `--until` and markers) and `incident`; later `query`, `ship`, `doctor`. Each release is used in real work before the next one starts ([later-features.md](../later-features.md)).
+The first version, v0.1, has only `conn`, `token`, `search`, `tail` and `skill`. Then: v0.2 `stats` and `patterns`; v0.3 `trace` and `changes`; v0.4 `watch` (with `--until` and markers) and `incident`; later `query`, `ship`, `doctor`. Each release is used in real work before the next one starts ([later-features.md](../later-features.md)).
 
 ## Alternatives considered
 

@@ -1,6 +1,6 @@
 # 0014: Help system: one spec per command, three levels, examples first
 
-- **Status:** accepted
+- **Status:** accepted; shared option groups changed by [ADR 0019](0019-shared-options-exit-codes-home.md)
 - **Date:** 2026-12-21
 
 ## Context

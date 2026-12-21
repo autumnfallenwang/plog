@@ -23,7 +23,7 @@ pctl was the agents' main log tool. It already did the tedious parts well: log k
 Found by reading pctl's code and our session history:
 
 1. **Wrong time window.** `--days` defaults to 1 and overrides `--from/--to`, so every `--from/--to` search really covered "the last 24 hours". 77 of our 137 searches used `--from/--to`, and pctl's own agent skill taught that pattern. Some past "nothing in the logs" conclusions may be wrong.
-2. **Silent truncation.** It stops after 100 pages per 24-hour window, with only a debug-level warning and exit 0. That happened 18 times. Results come oldest first, so the cut drops the newest events.
+2. **Silent truncation.** It stops after 100 pages per 24-hour window, with only a warning line on stderr (nothing in the saved results) and exit 0. That happened 18 times. Results come oldest first, so the cut drops the newest events.
 3. **Level numbers off by one.** The help says `-l 1` is ERROR; the code maps it to WARNING and worse.
 4. **Filters after download.** The level filter runs on the client after every line is downloaded. For 30 minutes of a busy debug source (about 27,000 lines a minute), errors only took 96 s and came back truncated; the same question as a server-side `_queryFilter` took **2 s and was complete**.
 5. **Nothing saved on a kill.** Results are written only at the end. 103 of 137 searches were wrapped in `timeout` (up to 25 minutes); when one was killed, nothing was saved.
@@ -62,10 +62,11 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | Level filter after download | filters on the tenant, by payload type ([ADR 0008](adr/0008-filter-on-the-tenant.md)) | v0.1 (M4) |
 | Results lost when a search is killed | events written page by page ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
 | No machine-readable result | one JSON summary on stdout, exit codes ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
+| `--from/--to` took dates and times without a zone; no `--since` | `--since`; a zone is required, offsets converted; the summary shows UTC, `-v` adds local time ([ADR 0018](adr/0018-time-input.md)); `--around/--span` later | v0.1 (M4) / later |
 | Polling `search` in loops for live tests | `plog tail` to a file ([design](design.md#tail)) | v0.1 (M5) |
 | ELK tail: stops on first error, no de-duplication, no 429 handling | `tail` de-duplicates, survives 429s and network errors | v0.1 (M5) |
 | Bursting until 429 | pacing from `X-RateLimit-*` headers ([design](design.md#search)) | v0.1 (M4) |
-| `-c` silently defaults to `idm-config` | `-c` required, checked against the tenant's live source list | v0.1 (M4) |
+| `-c` silently defaults to `idm-config` | `-c` required, checked against the tenant's source list (cached per profile) | v0.1 (M4) |
 | Noise list copied from another tool | plog's own list from observed noise, editable ([ADR 0008](adr/0008-filter-on-the-tenant.md), plan Q5) | v0.1 (M4) |
 | Case-insensitive `co` matched every logger name (a query pulled 430,000 events) | `plog help filters`; examples per source ([ADR 0014](adr/0014-help-system.md)) | v0.1 |
 | Token scopes hard-coded (no ESV access) | `token get --scopes`, `-f json` shows granted scopes ([ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)) | v0.1 (M3) |
@@ -79,15 +80,18 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | Logs show ids, not names | `--resolve-users` with the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)) | v0.3 |
 | Restarts and ESV applies drive outages | restart timeline from `environment-access` and core logs | v0.3 |
 | An investigation took an hour and 20 queries | `incident` | v0.4 |
-| Live tests: no summary, no "tell me when", several pollers, missed events | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line | v0.4 |
+| Live tests: no summary, no "tell me when", several pollers, missed events, no way to follow one request | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line, live transaction follow | v0.4 |
 | Results come oldest first | `covered` shows the span fetched; truncation drops the newest, and the summary says so | v0.1 |
 | Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` later | v0.1 / v0.4 |
 | Tail first call covers 15 s, then re-sends batches | `tail` de-duplication | v0.1 |
-| Large JSON events stored as two text entries | `split_entries` warning and the `or /payload co` form in help; re-joining later | v0.1 / later |
+| Large JSON events stored as two text entries | `split_entries` warning when fragments arrive; re-joining later | v0.1 / later |
 | Filter path without `/` → opaque 500; window over 24 h → opaque 400 | filters checked before sending; windows split automatically | v0.1 |
+| Requests time out on the tenant after 60 s | each request times out at 60 s and is retried with backoff | v0.1 (M4) |
+| Large JSON events missed by field filters | `field_filter_split` warning with the `or /payload co` form | v0.1 (M4) |
 | 60 requests a minute shared by every reader | pacing; later one tail per environment | v0.1 / v0.4 |
 | New `environment-access`, `iga-api`, `jas`, `ws-*` sources | searchable now (live source list); used by `changes` | v0.1 / v0.3 |
-| ELK stack heavy and unused by agents | no backend in plog; [shipping.md](shipping.md); `lnav` for people | done (docs) |
+| ELK stack heavy and unused by agents | no backend in plog; [shipping.md](shipping.md) | done (docs) |
+| People still want to browse logs | `lnav` documented as the local viewer ([later features](later-features.md#later-when-real-use-needs-them)) | later |
 | Journey testing hard to troubleshoot | out of scope; `trace` covers failed journeys afterwards | v0.3 |
 | Ping's remote MCP returns raw events only | CLI first, summary-first; MCP later only if needed ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)) | – |
 

@@ -11,6 +11,8 @@ People who used pctl know its `conn` and `token` commands. pctl's `token get` al
 
 `plog conn add|list|show|validate|delete` and `plog token get|decode|validate` use pctl's options (`--platform`, `--sa-id`, `--sa-jwk-file`, `--sa-jwk`, `--log-api-key`, `--log-api-secret`, `--description`, `--no-validate`, `--force`, `-f token|bearer|json`, `-v`). Two changes: `token get --scopes "<scope> …"` replaces the default scopes, and `conn add -c <file>` becomes `--from-file`, because `-c` means `--source` in the log commands. `token get -f json` shows the scopes actually granted.
 
+Not carried over: pctl's `--admin-username` and `--admin-password` (plog never stores admin passwords), and pctl's rule that a profile must have a service account ([ADR 0005](0005-log-key-required-service-account-optional.md) makes it optional). `--from-file` reads pctl's YAML keys (`platform`, `sa_id`, `sa_jwk` or `sa_jwk_file`, `log_api_key`, `log_api_secret`, `description`), so a pctl connection file works unchanged; admin fields in it are ignored with a warning.
+
 ## Alternatives considered
 
 - **New option names**: no benefit, and it breaks habits.

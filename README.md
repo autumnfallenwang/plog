@@ -78,6 +78,9 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0014](docs/adr/0014-help-system.md) | Help system: one spec per command, three levels, examples first |
 | [0015](docs/adr/0015-distribution.md) | Distribution: GitHub Releases now, npm later |
 | [0016](docs/adr/0016-docs-flow.md) | Docs flow: README, plan, progress, ADRs |
+| [0017](docs/adr/0017-package-name.md) | Package `@autumnfallenwang/plog`; the command and release files stay `plog` |
+| [0018](docs/adr/0018-time-input.md) | Time input: a zone is required, one window form at a time |
+| [0019](docs/adr/0019-shared-options-exit-codes-home.md) | Shared options, exit code 1, plog's home folder, secret variable names |
 
 ## License
 
