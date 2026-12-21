@@ -56,11 +56,11 @@ Background, research, design, 16 decisions ([progress 2026-12-21](progress.md#20
 
 Public repo, MIT licence, docs moved in, ADRs, templates.
 
-### M2: Scaffold 🔄
+### M2: Scaffold ✅
 
 `package.json` (pnpm pinned), TypeScript, tsup, Vitest, Biome, `tsconfig`, the command-spec and help framework (renders `-h` / `-hh` / `-hhh` / `--help --json`, `plog help <topic>`, errors that teach), the specs of every v0.1 command (their actions come in M3–M6), the `exit-codes` help topic, help snapshots and help lint, CI on Ubuntu, macOS and Windows (lint, typecheck, test), the no-secrets check, the "no `@rockcarver/*`" check, Dependabot.
 
-Built and checked locally on Node 22.12 and 26 ([progress](progress.md#2026-12-21)); ✅ once CI passes on Ubuntu, macOS and Windows after the first push.
+Built and checked locally on Node 22.12 and 26; CI passed on Ubuntu, macOS and Windows with Node 22.12 and on Ubuntu with the current LTS ([progress](progress.md#2026-12-21)).
 
 Help topics are written in the milestone that builds what they describe: `config` in M3; `sources`, `filters`, `time`, `output` and `rate-limits` in M4; `agents` in M6.
 
