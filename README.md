@@ -1,0 +1,84 @@
+# plog
+
+An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
+
+**Status:** design done, no code yet. v0.1 is being built: see [the plan](docs/plan.md) and [progress](docs/progress.md).
+
+## Why
+
+Agents (Claude Code, Codex) troubleshoot PAIC by reading logs. The tools we used before could quietly search the wrong window, drop the newest events, or flood the conversation with raw lines. plog is built around those lessons ([background](docs/background.md)):
+
+- **No hidden defaults.** You give the time window; the summary shows the window actually used.
+- **Filters run on the tenant**, so busy sources come back in seconds, complete.
+- **Files plus one JSON summary.** Raw events (which hold tokens and personal data) go to files, never into the conversation.
+- **Honest about partial results:** `truncated`, the span actually covered, and why.
+- **Read-only.** plog never changes a tenant.
+- **Ships with an agent skill**, versioned with the CLI.
+
+## Commands (v0.1, planned)
+
+| Command | What it does |
+|---|---|
+| `plog conn add \| list \| show \| validate \| delete` | Connection profiles: tenant URL, log API key, optional service account |
+| `plog token get \| decode \| validate` | Service-account tokens, with `--scopes` |
+| `plog search` | Fetch matching log events to a file and print a JSON summary |
+| `plog tail` | Stream live log events to a file, de-duplicated |
+| `plog skill install \| show` | Install the bundled agent skill for Claude Code or Codex |
+
+```sh
+plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <id> --log-api-secret <secret>
+plog search dev -c am-core --level error --since 30m
+plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m
+plog skill install --for both --scope project
+```
+
+Every command explains itself: `-h` (with examples), `-hh` (plus shared options), `-hhh` (everything), `--help --json`, and `plog help <topic>`. Full behaviour: [docs/design.md](docs/design.md). After v0.1: summaries, error patterns, transaction traces, config-change history, live watch and incident reports ([later features](docs/later-features.md)).
+
+## Install (planned)
+
+From the [releases page](https://github.com/autumnfallenwang/plog/releases): a single binary for Linux, macOS or Windows, or the npm package `.tgz` (`npm i -g ./plog-<ver>.tgz`), with checksums and install scripts. Publishing to npm comes later ([ADR 0015](docs/adr/0015-distribution.md)).
+
+## Develop
+
+Planned stack: TypeScript on Node 22+, pnpm, commander, tsup, Vitest, Biome. Commands, tests, docs flow and release steps: [docs/development.md](docs/development.md). Contributing rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Docs
+
+| Doc | What's in it |
+|---|---|
+| [docs/design.md](docs/design.md) | What v0.1 is and how it behaves: commands, options, output, help, skill |
+| [docs/plan.md](docs/plan.md) | v0.1 scope, open questions, milestones with status |
+| [docs/progress.md](docs/progress.md) | Dated log of what was done and decided |
+| [docs/adr/](docs/adr/) | Architecture decision records, one decision each |
+| [docs/background.md](docs/background.md) | Why plog exists: what went wrong with earlier tools |
+| [docs/later-features.md](docs/later-features.md) | v0.2 and later: stats, patterns, trace, changes, watch, incident |
+| [docs/shipping.md](docs/shipping.md) | Getting PAIC logs into Elastic or Loki, with example shipper configs |
+| [docs/development.md](docs/development.md) | Build, test, link, docs flow, release |
+| [docs/research/](docs/research/) | Research notes: the PAIC log API, agent log tools, CLI vs MCP |
+
+When a decision is made: record it as an ADR, update the plan, and log it in progress.
+
+## Decisions
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-new-log-only-cli.md) | A new log-only CLI; pctl stays as it is |
+| [0002](docs/adr/0002-typescript-on-node.md) | TypeScript on Node 22+ |
+| [0003](docs/adr/0003-read-only.md) | plog never writes to a tenant |
+| [0004](docs/adr/0004-first-hand-no-frodo.md) | First-hand: no frodo-cli or frodo-lib |
+| [0005](docs/adr/0005-log-key-required-service-account-optional.md) | Log API key for log commands; service account optional |
+| [0006](docs/adr/0006-conn-and-token-keep-pctl-format.md) | `conn` and `token` keep pctl's format; `token` gets `--scopes` |
+| [0007](docs/adr/0007-no-hidden-time-window.md) | No hidden time window |
+| [0008](docs/adr/0008-filter-on-the-tenant.md) | Filter on the tenant |
+| [0009](docs/adr/0009-output-contract.md) | Output contract: files, one JSON summary, exit codes |
+| [0010](docs/adr/0010-small-v1-progressive-releases.md) | A small v1, then one release at a time |
+| [0011](docs/adr/0011-summary-first-cli-first-mcp-later.md) | Summary-first, CLI first; MCP later and only if needed |
+| [0012](docs/adr/0012-no-log-backends-ship-with-standard-tools.md) | plog runs no log backend; ship with standard tools |
+| [0013](docs/adr/0013-official-agent-skill.md) | An official agent skill ships with every release |
+| [0014](docs/adr/0014-help-system.md) | Help system: one spec per command, three levels, examples first |
+| [0015](docs/adr/0015-distribution.md) | Distribution: GitHub Releases now, npm later |
+| [0016](docs/adr/0016-docs-flow.md) | Docs flow: README, plan, progress, ADRs |
+
+## License
+
+[MIT](LICENSE)

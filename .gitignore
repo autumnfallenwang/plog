@@ -1,0 +1,28 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tgz
+*.tsbuildinfo
+.turbo/
+
+# plog output and local data (logs hold tokens and personal data)
+plog-out/
+*.jsonl
+!test/fixtures/**/*.jsonl
+
+# local notes about real environments, never committed
+private/
+.env
+.env.*
+!.env.example
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# agent session files
+.claude/settings.local.json
+.playwright-mcp/
