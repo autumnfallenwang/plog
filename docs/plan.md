@@ -35,7 +35,7 @@ All accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review 
 | # | Question | Decide by |
 |---|---|---|
 | Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
-| Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size and startup) | M7 |
+| Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before v0.3 |
 | Q5 | Which loggers go in plog's own noise list (from observed noise, not inherited), and the format of `noise.json` | M4 |
 | Q6 | Which sources carry JSON and which text payloads (is `am-core` JSON with `/payload/level`?); where the level sits in text lines; what `co` does on a JSON payload. Decides the `--level` filter per source | M4 live check |
@@ -64,13 +64,15 @@ Built and checked locally on Node 22.12 and 26; CI passed on Ubuntu, macOS and W
 
 Help topics are written in the milestone that builds what they describe: `config` in M3; `sources`, `filters`, `time`, `output` and `rate-limits` in M4; `agents` in M6.
 
-### M3: conn and token ⬜
+### M3: conn and token ✅
 
-Profiles in plog's home folder and environment-variable secrets ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)), `--from-file` with pctl's YAML keys, `conn add` validation (log key → sources list; service account → token), `token get --scopes`, `decode`, `validate`; the `config` help topic. Tests with recorded responses.
+Profiles in plog's home folder and environment-variable secrets ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)), `--from-file` with pctl's YAML keys, `conn add` validation (log key → sources list; service account → token), `token get --scopes`, `decode`, `validate`; the `config` help topic. Tests against a fake tenant that answers in the documented response shapes; the M4 live check records the real ones.
+
+Built and tested locally on Node 22.12 and 26 (no CI run); not yet tried against a live tenant ([progress](progress.md#2026-12-21)).
 
 ### M4: search ⬜
 
-First a live check against a dev tenant that answers Q6–Q8 and records the first fixtures. Then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
+First a live check against a dev tenant that answers Q6–Q8 and records the first fixtures, starting with `conn add`, `conn validate` and `token get` (M3's source list and token grant, a refused key). Then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
 
 ### M5: tail ⬜
 

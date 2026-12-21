@@ -6,17 +6,29 @@ export interface RunResult {
   code: number;
   out: string;
   err: string;
+  io: TestIo;
 }
 
 /** A fixed home folder, so help output doesn't depend on the machine running the tests. */
 export const TEST_HOME = "/plog-test-home";
+/** The clock every test runs at. */
+export const TEST_NOW = "2026-12-21T18:00:00Z";
 
-export function memoryIo(
-  env: Record<string, string> = {},
-): Io & { stdout: string; stderr: string } {
-  const io = {
+export interface TestIo extends Io {
+  stdout: string;
+  stderr: string;
+  /** Each io.sleep() asked for, in ms (tests never really wait). */
+  waits: number[];
+  /** Each question io.ask() was given. */
+  asked: string[];
+}
+
+export function memoryIo(env: Record<string, string> = {}, overrides: Partial<Io> = {}): TestIo {
+  const io: TestIo = {
     stdout: "",
     stderr: "",
+    waits: [],
+    asked: [],
     out(text: string) {
       io.stdout += text;
     },
@@ -25,6 +37,21 @@ export function memoryIo(
     },
     env: { PLOG_HOME: TEST_HOME, ...env },
     stdinIsTTY: false,
+    fetch: async () => {
+      throw new Error("no network in tests: pass a fake tenant's fetch");
+    },
+    now: () => new Date(TEST_NOW),
+    sleep: async (ms: number) => {
+      io.waits.push(ms);
+    },
+    ask: async (question: string) => {
+      io.asked.push(question);
+      return "n";
+    },
+    readStdin: async () => "",
+    homedir: "/plog-test-user",
+    cwd: "/plog-test-cwd",
+    ...overrides,
   };
   return io;
 }
@@ -34,10 +61,11 @@ export async function run(
   argv: readonly string[],
   env: Record<string, string> = {},
   options: MainOptions = {},
+  overrides: Partial<Io> = {},
 ): Promise<RunResult> {
-  const io = memoryIo(env);
+  const io = memoryIo(env, overrides);
   const code = await main(argv, io, options);
-  return { code, out: io.stdout, err: io.stderr };
+  return { code, out: io.stdout, err: io.stderr, io };
 }
 
 /** Replaces the version, so snapshots don't change with every release. */

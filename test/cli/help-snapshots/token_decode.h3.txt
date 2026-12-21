@@ -1,12 +1,12 @@
 plog token decode: decode a JWT without checking its signature
 Needs: nothing (works offline on the token you pass)
-Status: not built yet (milestone M3)
 
 USAGE
   plog token decode <token>
 
 ARGUMENTS
-  <token>  The JWT to decode. [required]
+  <token>  The JWT to decode ("Bearer <jwt>" works too), or - to read it from stdin and keep it off
+           the command line. [required]
 
 OPTIONS
   none besides the shared ones (see -hh)
@@ -32,11 +32,11 @@ EXAMPLES
   plog token decode <jwt>
   # Decode a fresh token: which scopes, which subject
   plog token decode "$(plog token get dev)"
-  # Decode a token kept in a variable
-  plog token decode "$TOKEN"
+  # Read the token from a file or a pipe (- is stdin)
+  plog token decode - < ./token.txt
 
 OUTPUT
-  stdout:  one JSON object: header, claims, and exp and iat as UTC times
+  stdout:  one JSON object: header, claims, issued_at and expires_at (iat and exp as UTC times)
 
 EXIT CODES
   0  decoded
@@ -45,6 +45,8 @@ EXIT CODES
 
 NOTES
   - The signature isn't checked: this reads a token, it doesn't prove it's genuine.
+  - Claims can hold personal data (a user's id or name): don't paste the output into chats or
+    tickets.
 
 SEE ALSO
   plog token validate, plog token get

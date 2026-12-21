@@ -1,6 +1,5 @@
-plog conn show: show one profile, secrets masked
+plog conn show: show one profile, without its secrets
 Needs: nothing
-Status: not built yet (milestone M3)
 
 USAGE
   plog conn show <name>
@@ -25,16 +24,17 @@ SHARED OPTIONS
         --version     Print plog's version.
 
 EXAMPLES
-  # One profile, secrets masked
+  # One profile, without its secrets
   plog conn show dev
-  # See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET
-  plog conn show dev -v
+  # With the secret given by variable, secret_from names the variable
+  PLOG_DEV_LOG_API_SECRET=<secret> plog conn show dev
   # A profile kept in another plog folder
   plog conn show prod --home ./ci-home
 
 OUTPUT
-  stdout:  one JSON object: name, platform, description, credentials held and where each secret
-           comes from (masked)
+  stdout:  one JSON object: platform, description, and per credential its id, where its secret comes
+           from (the file or a variable) and any problem; secrets are never printed, not even in
+           part
 
 EXIT CODES
   0  shown

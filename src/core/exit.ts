@@ -60,3 +60,19 @@ export function formatError(error: PlogError): string {
   });
   return `${lines.join("\n")}\n`;
 }
+
+/** The tenant refused a credential (exit 3). */
+export class AuthError extends PlogError {
+  constructor(parts: PlogErrorParts) {
+    super(ExitCode.Auth, parts);
+    this.name = "AuthError";
+  }
+}
+
+/** The tenant couldn't be reached, or kept failing, after retries (exit 4). */
+export class ApiError extends PlogError {
+  constructor(parts: PlogErrorParts) {
+    super(ExitCode.Api, parts);
+    this.name = "ApiError";
+  }
+}

@@ -1,6 +1,7 @@
 import { ExitCode } from "../core/exit";
 import { logSecretEnv, saJwkEnv } from "../help/shared";
 import type { ArgSpec, CommandSpec, GroupSpec } from "../help/spec";
+import { runAdd, runDelete, runList, runShow, runValidate } from "./conn-actions";
 
 const nameArg: ArgSpec = {
   name: "name",
@@ -100,8 +101,24 @@ const add: CommandSpec = {
   ],
   output: {
     stdout:
-      "one JSON summary: the profile name, which credentials it holds, and the result of each check (secrets never printed)",
-    files: "<home>/connections.json (owner-only permissions)",
+      "one JSON summary: saved, the platform, and each credential's check: its status, and the log sources or the granted scopes (secrets are never printed)",
+    files:
+      "<home>/connections.json (owner-only); <home>/cache/sources-<name>.json, the source list search checks names against",
+    fields: [
+      { name: "saved", description: "true when the profile was written" },
+      { name: "platform", description: "the tenant's base URL, as saved" },
+      {
+        name: "log_key",
+        description:
+          'the log key\'s check, or null without one: status "ok" with sources, "refused" (the tenant said no), "failed" (no usable answer), or "not checked" (--no-validate)',
+      },
+      {
+        name: "service_account",
+        description:
+          'the service account\'s check, the same way: status "ok" with scope and expires_in',
+      },
+      { name: "file", description: "the profile file" },
+    ],
   },
   exitCodes: [
     [ExitCode.Done, "saved (and checked, unless --no-validate)"],
@@ -114,9 +131,10 @@ const add: CommandSpec = {
     "A name that already exists is refused: delete it first (plog conn delete <name> --force).",
     "pctl's --admin-username and --admin-password are not supported: plog never stores admin passwords.",
     "A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the PLOG_<NAME>_… variables.",
+    "A secret given by option or file is saved in the profile. One given only by its PLOG_<NAME>_… variable is not: set the variable whenever plog uses the profile.",
   ],
   seeAlso: ["plog conn validate", "plog conn list", "plog help config"],
-  milestone: "M3",
+  run: runAdd,
 };
 
 const list: CommandSpec = {
@@ -134,13 +152,13 @@ const list: CommandSpec = {
       cmd: "plog conn list --home ./ci-home",
     },
     {
-      comment: "Also where each secret comes from (the file or a variable)",
+      comment: "Also where each secret comes from (the file or a variable), on stderr",
       cmd: "plog conn list -v",
     },
   ],
   output: {
     stdout:
-      "one JSON object: each profile's name, platform, description and which credentials it holds (no secrets)",
+      "one JSON object: the home folder and, for each profile, name, platform, description, log_key and service_account (true when usable) and missing (variables to set); no secrets",
   },
   exitCodes: [
     [ExitCode.Done, "listed (also when there are none)"],
@@ -148,23 +166,23 @@ const list: CommandSpec = {
     [ExitCode.Usage, "usage: bad options"],
   ],
   seeAlso: ["plog conn show", "plog conn add", "plog help config"],
-  milestone: "M3",
+  run: runList,
 };
 
 const show: CommandSpec = {
   kind: "command",
   path: ["conn", "show"],
-  summary: "show one profile, secrets masked",
+  summary: "show one profile, without its secrets",
   usage: "plog conn show <name>",
   needs: "nothing",
   args: [nameArg],
   options: [],
   env: [logSecretEnv, saJwkEnv],
   examples: [
-    { comment: "One profile, secrets masked", cmd: "plog conn show dev" },
+    { comment: "One profile, without its secrets", cmd: "plog conn show dev" },
     {
-      comment: "See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET",
-      cmd: "plog conn show dev -v",
+      comment: "With the secret given by variable, secret_from names the variable",
+      cmd: "PLOG_DEV_LOG_API_SECRET=<secret> plog conn show dev",
     },
     {
       comment: "A profile kept in another plog folder",
@@ -173,7 +191,7 @@ const show: CommandSpec = {
   ],
   output: {
     stdout:
-      "one JSON object: name, platform, description, credentials held and where each secret comes from (masked)",
+      "one JSON object: platform, description, and per credential its id, where its secret comes from (the file or a variable) and any problem; secrets are never printed, not even in part",
   },
   exitCodes: [
     [ExitCode.Done, "shown"],
@@ -181,7 +199,7 @@ const show: CommandSpec = {
     [ExitCode.Usage, "usage: unknown profile (see plog conn list)"],
   ],
   seeAlso: ["plog conn list", "plog conn validate"],
-  milestone: "M3",
+  run: runShow,
 };
 
 const validate: CommandSpec = {
@@ -205,17 +223,18 @@ const validate: CommandSpec = {
   ],
   output: {
     stdout:
-      "one JSON summary: for the log key, the log sources it can read; for the service account, the granted scopes and expiry",
+      'one JSON summary: ok, and per credential its status ("ok", "refused", "failed" or "incomplete") with the log sources it can read or the scopes granted',
+    files: "<home>/cache/sources-<name>.json, refreshed from the tenant's list",
   },
   exitCodes: [
     [ExitCode.Done, "every credential in the profile works"],
     [ExitCode.Failure, "other failure"],
-    [ExitCode.Usage, "usage: unknown profile"],
+    [ExitCode.Usage, "usage: unknown profile, or a secret or key that isn't saved or set"],
     [ExitCode.Auth, "the tenant refused a credential (the summary says which)"],
     [ExitCode.Api, "the tenant couldn't be reached after retries"],
   ],
   seeAlso: ["plog conn add", "plog token get", "plog help config"],
-  milestone: "M3",
+  run: runValidate,
 };
 
 const del: CommandSpec = {
@@ -241,14 +260,18 @@ const del: CommandSpec = {
       cmd: "plog conn delete dev --force && plog conn add dev --from-file ./dev-conn.yaml",
     },
   ],
-  output: { stdout: "one JSON object naming the deleted profile" },
+  output: {
+    stdout: "one JSON object: conn, deleted (true or false), file",
+    files:
+      "removes the profile from <home>/connections.json, and its source list from <home>/cache/",
+  },
   exitCodes: [
     [ExitCode.Done, "deleted"],
-    [ExitCode.Failure, "other failure, for example the profile file can't be written"],
+    [ExitCode.Failure, "not deleted: you answered no, or the profile file can't be written"],
     [ExitCode.Usage, "usage: unknown profile, or no --force without a terminal"],
   ],
   seeAlso: ["plog conn list", "plog conn add"],
-  milestone: "M3",
+  run: runDelete,
 };
 
 export const connGroup: GroupSpec = {

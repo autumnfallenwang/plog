@@ -30,8 +30,17 @@ describe("package.json", () => {
     expect(pkg.engines.node).toBe(">=22.12");
   });
 
-  it("keeps the core free of native modules (single binaries stay simple, ADR 0002)", () => {
-    expect(Object.keys(pkg.dependencies ?? {})).toEqual(["commander"]);
+  it("keeps runtime dependencies few and pure JavaScript (single binaries stay simple, ADR 0002)", () => {
+    // Each one on purpose: commander parses options; yaml reads pctl's connection files (M3).
+    const names = Object.keys(pkg.dependencies ?? {}).sort();
+    expect(names).toEqual(["commander", "yaml"]);
+    for (const name of names) {
+      const dep = JSON.parse(read(join("node_modules", name, "package.json")));
+      expect(dep.dependencies ?? {}, `${name} pulls in more packages`).toEqual({});
+      expect(dep.gypfile, `${name} builds native code`).toBeUndefined();
+      const hooks = Object.keys(dep.scripts ?? {}).filter((s) => /^(pre|post)?install$/.test(s));
+      expect(hooks, `${name} runs install scripts`).toEqual([]);
+    }
   });
 });
 

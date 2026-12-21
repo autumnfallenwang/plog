@@ -1,6 +1,5 @@
 plog conn add: save a connection profile and check its credentials
 Needs: nothing (it stores the credentials you give and checks them)
-Status: not built yet (milestone M3)
 
 USAGE
   plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id>
@@ -42,9 +41,10 @@ EXAMPLES
   plog conn add staging --from-file ./staging-conn.yaml
 
 OUTPUT
-  stdout:  one JSON summary: the profile name, which credentials it holds, and the result of each
-           check (secrets never printed)
-  files:   <home>/connections.json (owner-only permissions)
+  stdout:  one JSON summary: saved, the platform, and each credential's check: its status, and the
+           log sources or the granted scopes (secrets are never printed)
+  files:   <home>/connections.json (owner-only); <home>/cache/sources-<name>.json, the source list
+           search checks names against
 
 EXIT CODES
   0  saved (and checked, unless --no-validate)
@@ -59,6 +59,8 @@ NOTES
     passwords.
   - A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the
     PLOG_<NAME>_… variables.
+  - A secret given by option or file is saved in the profile. One given only by its PLOG_<NAME>_…
+    variable is not: set the variable whenever plog uses the profile.
 
 SEE ALSO
   plog conn validate, plog conn list, plog help config

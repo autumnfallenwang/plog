@@ -5,8 +5,8 @@ USAGE
   plog <command> [options]
 
 SETUP
-  conn    connection profiles: tenant URL, log API key, optional service account [not built yet: M3]
-  token   service-account access tokens [not built yet: M3]
+  conn    connection profiles: tenant URL, log API key, optional service account
+  token   service-account access tokens
   skill   the agent skill that ships with plog, for Claude Code and Codex [not built yet: M6]
 
 LOGS
@@ -32,8 +32,7 @@ TOPICS (plog help <topic>)
   exit-codes   what each exit code means and what to do
   rate-limits  60 requests a minute per environment, shared by every reader; pacing; one tail [not
                written yet: M4]
-  config       plog's folder, profiles, secret variables, log key vs service account [not written
-               yet: M3]
+  config       plog's folder, profiles, secret variables, log key vs service account
   agents       how coding agents should use plog, and plog skill install [not written yet: M6]
 
 HELP LEVELS

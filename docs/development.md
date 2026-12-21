@@ -29,17 +29,19 @@ plog/
 │   ├── main.ts             # help flags and shared options out of argv, command words → spec, errors → exit codes
 │   ├── cli/                # argv.ts (help levels, shared options, example splitting), parse.ts (commander per command)
 │   ├── commands/           # conn, token, search, tail, skill, help: each exports its spec (options, examples, notes,
-│   │                       # output, exit codes) and, once built, its run function
+│   │                       # output, exit codes); a built command's actions are in <name>-actions.ts
 │   ├── help/               # spec.ts (types), shared.ts (shared options, env), render.ts (-h/-hh/-hhh, --json),
 │   │                       # lint.ts (the help lint), topics.ts
-│   ├── core/               # exit codes and errors, io, home folder, suggestions, sensitive-data patterns; later
-│   │                       # config (profiles), auth, logapi (windows, paging, pacing, tail dedupe), output, time
+│   ├── core/               # exit codes and errors, io (streams, fetch, clock, prompt), home folder, config (profiles),
+│   │                       # credentials, fromfile (pctl YAML), http (timeout, retries), jwt, auth (token grant),
+│   │                       # logapi (source list; windows, paging, pacing, tail dedupe later), suggestions,
+│   │                       # sensitive-data patterns; later output, time
 │   └── index.ts            # library exports: the "one core" a later MCP could reuse
 ├── test/
 │   ├── unit/               # core logic, help lint, repo rules (no @rockcarver, no secrets)
 │   ├── cli/                # help snapshots (help-snapshots/*.txt), examples parse, exit codes and errors
-│   ├── replay/             # commands against recorded, sanitized API responses
-│   └── fixtures/           # the recordings (sanitized)
+│   ├── replay/             # commands against a fake tenant; safety.test.ts (read-only, no secrets in output)
+│   └── fixtures/           # tenant.ts (the fake tenant), paic/ (response bodies: documented shapes, then recordings)
 ├── skills/plog/            # the official agent skill, shipped in every release
 │   ├── SKILL.md
 │   └── references/         # commands.md (generated), recipes.md, filters.md, paic-facts.md
@@ -83,7 +85,8 @@ plog/
     "prepack": "pnpm build",
     "binaries": "bash scripts/binaries.sh"     // M7; bun build --compile for the 5 targets
   },
-  "dependencies": { "commander": "…" },             // zod and jose join in M3
+  "dependencies": { "commander": "…", "yaml": "…" },  // yaml (M3) reads pctl's files; signing uses WebCrypto
+                                                       // and checks are hand-written, so no jose or zod
   "devDependencies": { "typescript": "…", "tsup": "…", "tsx": "…", "vitest": "…", "@biomejs/biome": "…", "@types/node": "…" }
 }
 ```
@@ -107,7 +110,7 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 
 1. **Unit:** time parsing (no default window; `--since`, `--from/--to`), 24 h window splitting, `--level` → server-side filter per source type, noise filter, tail dedupe, pacing from `X-RateLimit-*` headers, summary fields and exit codes. Each pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) gets a test.
 2. **CLI help:** snapshots of `plog --help`, every `plog <cmd>` at `-h`, `-hh` and `-hhh`, every `plog help <topic>`, and `--help --json`; plus a help lint: every option has a description, type and default, every command has 3+ examples at `-h` and the standard sections, every environment variable names the option that overrides it, examples parse with the real CLI, and no example names a real tenant. Each planned error message has a test that triggers it and checks the suggested command. The lint is `src/help/lint.ts`; examples are run through the real parser in a dry run (`test/cli/examples.test.ts`), and their profile names must be generic (`dev`, `staging`, `prod`, `sandbox`).
-3. **Replay:** `scripts/record-fixtures.ts` records real responses once (pages with cookies, a 429 with headers, tail redelivery, a text and a JSON payload, a split large entry), then masks hosts, ids, emails, tokens and user names. Tests run the commands against them through a fake `fetch`.
+3. **Replay:** since M3, a fake tenant (`test/fixtures/tenant.ts`) answers the log source list and the token grant with the bodies in `test/fixtures/paic/`, checks the log key and the signed assertion as the tenant does, and records every request. `test/replay/safety.test.ts` runs every built command and asserts that every request is a GET except the token grant, and that no stored secret reaches stdout or stderr, even with `-v`. The M3 bodies follow the documented shapes; from M4, `scripts/record-fixtures.ts` records real responses once (pages with cookies, a 429 with headers, tail redelivery, a text and a JSON payload, a split large entry), then masks hosts, ids, emails, tokens and user names. Tests run the commands against them through a fake `fetch`.
 4. **No-secrets check:** `scripts/check-no-secrets.ts` fails CI if fixtures, `dist/` or the packed `.tgz` contain a tenant host pattern, an email, a JWT, or a key-like string.
 5. **Skill checks:**
    - *skill lint*: every `plog …` command and `--option` named in `SKILL.md` and the references exists in the CLI; the front-matter version equals `package.json`.

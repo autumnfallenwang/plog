@@ -1,4 +1,10 @@
-/** Where a command writes and what it can read from its environment. Injected so tests run in-process. */
+import { homedir } from "node:os";
+import { createInterface } from "node:readline/promises";
+
+/**
+ * Everything a command touches outside its own memory: output streams, environment, network,
+ * clock, terminal. Injected so tests run commands in-process against a fake tenant.
+ */
 export interface Io {
   /** stdout: the command's result (a JSON summary, help text). */
   out(text: string): void;
@@ -7,6 +13,20 @@ export interface Io {
   env: Readonly<Record<string, string | undefined>>;
   /** Whether stdin is a terminal (a person can answer a prompt). */
   stdinIsTTY: boolean;
+  /** HTTP. Tests pass a fake tenant. */
+  fetch: typeof globalThis.fetch;
+  /** The clock. */
+  now(): Date;
+  /** Waits between retries. Tests record the wait instead of waiting. */
+  sleep(ms: number): Promise<void>;
+  /** Asks a person on the terminal and returns the answer. Only called when stdinIsTTY. */
+  ask(question: string): Promise<string>;
+  /** All of stdin, for arguments given as `-`. */
+  readStdin(): Promise<string>;
+  /** The user's home folder, for `~` in paths. */
+  homedir: string;
+  /** The working folder, for relative paths. */
+  cwd: string;
 }
 
 export function processIo(): Io {
@@ -19,6 +39,24 @@ export function processIo(): Io {
     },
     env: process.env,
     stdinIsTTY: Boolean(process.stdin.isTTY),
+    fetch: (input, init) => globalThis.fetch(input, init),
+    now: () => new Date(),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    ask: async (question) => {
+      const rl = createInterface({ input: process.stdin, output: process.stderr });
+      try {
+        return await rl.question(question);
+      } finally {
+        rl.close();
+      }
+    },
+    readStdin: async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+      return Buffer.concat(chunks).toString("utf8");
+    },
+    homedir: homedir(),
+    cwd: process.cwd(),
   };
 }
 
@@ -27,4 +65,14 @@ export interface SharedValues {
   verbose: boolean;
   /** `--home`, if given. */
   home: string | undefined;
+}
+
+/** Prints one JSON document on stdout: the command's summary (ADR 0009). */
+export function printJson(io: Io, value: unknown): void {
+  io.out(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** A `warning: …` line on stderr. */
+export function warn(io: Io, text: string): void {
+  io.err(`warning: ${text}\n`);
 }

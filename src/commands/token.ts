@@ -1,6 +1,7 @@
 import { ExitCode } from "../core/exit";
 import { saJwkEnv } from "../help/shared";
 import type { CommandSpec, GroupSpec } from "../help/spec";
+import { runDecode, runGet, runValidateToken } from "./token-actions";
 
 const get: CommandSpec = {
   kind: "command",
@@ -14,7 +15,7 @@ const get: CommandSpec = {
   options: [
     {
       flags: "--scopes <scopes>",
-      description: "Scopes to ask for, separated by spaces; they replace the default.",
+      description: "Scopes to ask for, separated by spaces (or commas); they replace the default.",
       type: "string",
       default: "fr:am:* fr:idm:*",
     },
@@ -51,6 +52,7 @@ const get: CommandSpec = {
       { name: "access_token", description: "the token" },
       { name: "token_type", description: "Bearer" },
       { name: "scope", description: "the scopes the tenant granted (may be fewer than asked)" },
+      { name: "missing_scopes", description: "scopes asked for but not granted" },
       { name: "expires_in", description: "seconds until it expires" },
       { name: "expires_at", description: "when it expires, UTC" },
     ],
@@ -64,10 +66,10 @@ const get: CommandSpec = {
   ],
   notes: [
     "The token is a credential: pass it straight to the next command; don't paste it into logs or chats.",
-    "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted.",
+    "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted, and a warning on stderr names any scope left out.",
   ],
   seeAlso: ["plog token decode", "plog conn validate", "plog help config"],
-  milestone: "M3",
+  run: runGet,
 };
 
 const decode: CommandSpec = {
@@ -76,7 +78,14 @@ const decode: CommandSpec = {
   summary: "decode a JWT without checking its signature",
   usage: "plog token decode <token>",
   needs: "nothing (works offline on the token you pass)",
-  args: [{ name: "token", description: "The JWT to decode.", required: true }],
+  args: [
+    {
+      name: "token",
+      description:
+        'The JWT to decode ("Bearer <jwt>" works too), or - to read it from stdin and keep it off the command line.',
+      required: true,
+    },
+  ],
   options: [],
   examples: [
     { comment: "Read a token's header and claims", cmd: "plog token decode <jwt>" },
@@ -84,17 +93,25 @@ const decode: CommandSpec = {
       comment: "Decode a fresh token: which scopes, which subject",
       cmd: 'plog token decode "$(plog token get dev)"',
     },
-    { comment: "Decode a token kept in a variable", cmd: 'plog token decode "$TOKEN"' },
+    {
+      comment: "Read the token from a file or a pipe (- is stdin)",
+      cmd: "plog token decode - < ./token.txt",
+    },
   ],
-  output: { stdout: "one JSON object: header, claims, and exp and iat as UTC times" },
+  output: {
+    stdout: "one JSON object: header, claims, issued_at and expires_at (iat and exp as UTC times)",
+  },
   exitCodes: [
     [ExitCode.Done, "decoded"],
     [ExitCode.Failure, "other failure"],
     [ExitCode.Usage, "usage: not a JWT"],
   ],
-  notes: ["The signature isn't checked: this reads a token, it doesn't prove it's genuine."],
+  notes: [
+    "The signature isn't checked: this reads a token, it doesn't prove it's genuine.",
+    "Claims can hold personal data (a user's id or name): don't paste the output into chats or tickets.",
+  ],
   seeAlso: ["plog token validate", "plog token get"],
-  milestone: "M3",
+  run: runDecode,
 };
 
 const validate: CommandSpec = {
@@ -103,15 +120,25 @@ const validate: CommandSpec = {
   summary: "check a JWT's structure and expiry",
   usage: "plog token validate <token>",
   needs: "nothing (works offline on the token you pass)",
-  args: [{ name: "token", description: "The JWT to check.", required: true }],
+  args: [
+    {
+      name: "token",
+      description: "The JWT to check, or - to read it from stdin.",
+      required: true,
+    },
+  ],
   options: [],
   examples: [
     { comment: "Is this token well formed and unexpired?", cmd: "plog token validate <jwt>" },
     { comment: "Check a fresh token", cmd: 'plog token validate "$(plog token get dev)"' },
-    { comment: "Check a saved token before reusing it", cmd: 'plog token validate "$TOKEN"' },
+    {
+      comment: "Check a saved token before reusing it (- reads stdin)",
+      cmd: "plog token validate - < ./token.txt",
+    },
   ],
   output: {
-    stdout: "one JSON object: valid (true or false), problems, expires_at, seconds_left",
+    stdout:
+      "one JSON object: valid (true or false), problems (expired, no exp, not yet valid, unsigned), expires_at, seconds_left, issued_at",
   },
   exitCodes: [
     [ExitCode.Done, 'checked: read "valid" (an expired token also exits 0)'],
@@ -120,7 +147,7 @@ const validate: CommandSpec = {
   ],
   notes: ["The signature isn't checked; expiry uses this machine's clock."],
   seeAlso: ["plog token decode", "plog token get"],
-  milestone: "M3",
+  run: runValidateToken,
 };
 
 export const tokenGroup: GroupSpec = {

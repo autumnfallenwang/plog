@@ -1,6 +1,5 @@
 plog conn list: list connection profiles
 Needs: nothing
-Status: not built yet (milestone M3)
 
 USAGE
   plog conn list
@@ -13,12 +12,12 @@ EXAMPLES
   plog conn list
   # Profiles in another plog folder (also: PLOG_HOME)
   plog conn list --home ./ci-home
-  # Also where each secret comes from (the file or a variable)
+  # Also where each secret comes from (the file or a variable), on stderr
   plog conn list -v
 
 OUTPUT
-  stdout:  one JSON object: each profile's name, platform, description and which credentials it
-           holds (no secrets)
+  stdout:  one JSON object: the home folder and, for each profile, name, platform, description,
+           log_key and service_account (true when usable) and missing (variables to set); no secrets
 
 EXIT CODES
   0  listed (also when there are none)

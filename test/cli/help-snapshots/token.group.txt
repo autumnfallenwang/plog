@@ -4,9 +4,9 @@ USAGE
   plog token <command> [options]
 
 COMMANDS
-  get       get a service-account access token [not built yet: M3]
-  decode    decode a JWT without checking its signature [not built yet: M3]
-  validate  check a JWT's structure and expiry [not built yet: M3]
+  get       get a service-account access token
+  decode    decode a JWT without checking its signature
+  validate  check a JWT's structure and expiry
 
 EXAMPLES
   # A token for the AM and IDM APIs (the default scopes)

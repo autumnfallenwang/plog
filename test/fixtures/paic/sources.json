@@ -1,0 +1,24 @@
+{
+  "result": [
+    "am-access",
+    "am-activity",
+    "am-authentication",
+    "am-config",
+    "am-core",
+    "am-everything",
+    "environment-access",
+    "idm-access",
+    "idm-activity",
+    "idm-authentication",
+    "idm-config",
+    "idm-core",
+    "idm-everything",
+    "idm-recon",
+    "idm-sync"
+  ],
+  "resultCount": 15,
+  "pagedResultsCookie": null,
+  "totalPagedResultsPolicy": "NONE",
+  "totalPagedResults": -1,
+  "remainingPagedResults": -1
+}

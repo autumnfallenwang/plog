@@ -4,18 +4,18 @@ USAGE
   plog conn <command> [options]
 
 COMMANDS
-  add       save a connection profile and check its credentials [not built yet: M3]
-  list      list connection profiles [not built yet: M3]
-  show      show one profile, secrets masked [not built yet: M3]
-  validate  check a profile's credentials against the tenant [not built yet: M3]
-  delete    delete a connection profile [not built yet: M3]
+  add       save a connection profile and check its credentials
+  list      list connection profiles
+  show      show one profile, without its secrets
+  validate  check a profile's credentials against the tenant
+  delete    delete a connection profile
 
 EXAMPLES
   # A profile with a log API key: enough for search and tail
   plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
   # Every profile, without secrets
   plog conn list
-  # One profile, secrets masked
+  # One profile, without its secrets
   plog conn show dev
   # Check every credential in a profile
   plog conn validate dev

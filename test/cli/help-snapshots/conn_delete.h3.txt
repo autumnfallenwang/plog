@@ -1,6 +1,5 @@
 plog conn delete: delete a connection profile
 Needs: nothing
-Status: not built yet (milestone M3)
 
 USAGE
   plog conn delete <name> [--force]
@@ -37,11 +36,12 @@ EXAMPLES
   plog conn delete dev --force && plog conn add dev --from-file ./dev-conn.yaml
 
 OUTPUT
-  stdout:  one JSON object naming the deleted profile
+  stdout:  one JSON object: conn, deleted (true or false), file
+  files:   removes the profile from <home>/connections.json, and its source list from <home>/cache/
 
 EXIT CODES
   0  deleted
-  1  other failure, for example the profile file can't be written
+  1  not deleted: you answered no, or the profile file can't be written
   2  usage: unknown profile, or no --force without a terminal
 
 SEE ALSO

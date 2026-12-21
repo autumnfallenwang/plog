@@ -6,7 +6,7 @@
       "command": "plog conn add",
       "summary": "save a connection profile and check its credentials",
       "description": "A profile holds the tenant URL and a log API key, a service account, or both. search and tail need the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing (it stores the credentials you give and checks them)",
       "usage": "plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id> (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>] [--no-validate]",
       "arguments": [
@@ -163,8 +163,30 @@
         }
       ],
       "output": {
-        "stdout": "one JSON summary: the profile name, which credentials it holds, and the result of each check (secrets never printed)",
-        "files": "<home>/connections.json (owner-only permissions)"
+        "stdout": "one JSON summary: saved, the platform, and each credential's check: its status, and the log sources or the granted scopes (secrets are never printed)",
+        "files": "<home>/connections.json (owner-only); <home>/cache/sources-<name>.json, the source list search checks names against",
+        "fields": [
+          {
+            "name": "saved",
+            "description": "true when the profile was written"
+          },
+          {
+            "name": "platform",
+            "description": "the tenant's base URL, as saved"
+          },
+          {
+            "name": "log_key",
+            "description": "the log key's check, or null without one: status \"ok\" with sources, \"refused\" (the tenant said no), \"failed\" (no usable answer), or \"not checked\" (--no-validate)"
+          },
+          {
+            "name": "service_account",
+            "description": "the service account's check, the same way: status \"ok\" with scope and expires_in"
+          },
+          {
+            "name": "file",
+            "description": "the profile file"
+          }
+        ]
       },
       "exitCodes": [
         {
@@ -196,7 +218,8 @@
       "notes": [
         "A name that already exists is refused: delete it first (plog conn delete <name> --force).",
         "pctl's --admin-username and --admin-password are not supported: plog never stores admin passwords.",
-        "A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the PLOG_<NAME>_… variables."
+        "A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the PLOG_<NAME>_… variables.",
+        "A secret given by option or file is saved in the profile. One given only by its PLOG_<NAME>_… variable is not: set the variable whenever plog uses the profile."
       ],
       "seeAlso": [
         "plog conn validate",
@@ -208,7 +231,7 @@
       "command": "plog conn list",
       "summary": "list connection profiles",
       "description": null,
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing",
       "usage": "plog conn list",
       "arguments": [],
@@ -230,12 +253,12 @@
           "cmd": "plog conn list --home ./ci-home"
         },
         {
-          "comment": "Also where each secret comes from (the file or a variable)",
+          "comment": "Also where each secret comes from (the file or a variable), on stderr",
           "cmd": "plog conn list -v"
         }
       ],
       "output": {
-        "stdout": "one JSON object: each profile's name, platform, description and which credentials it holds (no secrets)"
+        "stdout": "one JSON object: the home folder and, for each profile, name, platform, description, log_key and service_account (true when usable) and missing (variables to set); no secrets"
       },
       "exitCodes": [
         {
@@ -263,9 +286,9 @@
     },
     {
       "command": "plog conn show",
-      "summary": "show one profile, secrets masked",
+      "summary": "show one profile, without its secrets",
       "description": null,
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing",
       "usage": "plog conn show <name>",
       "arguments": [
@@ -296,12 +319,12 @@
       ],
       "examples": [
         {
-          "comment": "One profile, secrets masked",
+          "comment": "One profile, without its secrets",
           "cmd": "plog conn show dev"
         },
         {
-          "comment": "See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET",
-          "cmd": "plog conn show dev -v"
+          "comment": "With the secret given by variable, secret_from names the variable",
+          "cmd": "PLOG_DEV_LOG_API_SECRET=<secret> plog conn show dev"
         },
         {
           "comment": "A profile kept in another plog folder",
@@ -309,7 +332,7 @@
         }
       ],
       "output": {
-        "stdout": "one JSON object: name, platform, description, credentials held and where each secret comes from (masked)"
+        "stdout": "one JSON object: platform, description, and per credential its id, where its secret comes from (the file or a variable) and any problem; secrets are never printed, not even in part"
       },
       "exitCodes": [
         {
@@ -338,7 +361,7 @@
       "command": "plog conn validate",
       "summary": "check a profile's credentials against the tenant",
       "description": "Each credential in the profile is checked on its own: the log API key by reading the tenant's log source list, the service account by asking for a token.",
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "a log API key, a service account, or both (each one present is checked)",
       "usage": "plog conn validate <name>",
       "arguments": [
@@ -382,7 +405,8 @@
         }
       ],
       "output": {
-        "stdout": "one JSON summary: for the log key, the log sources it can read; for the service account, the granted scopes and expiry"
+        "stdout": "one JSON summary: ok, and per credential its status (\"ok\", \"refused\", \"failed\" or \"incomplete\") with the log sources it can read or the scopes granted",
+        "files": "<home>/cache/sources-<name>.json, refreshed from the tenant's list"
       },
       "exitCodes": [
         {
@@ -398,7 +422,7 @@
         {
           "code": 2,
           "meaning": "usage error",
-          "when": "usage: unknown profile"
+          "when": "usage: unknown profile, or a secret or key that isn't saved or set"
         },
         {
           "code": 3,
@@ -422,7 +446,7 @@
       "command": "plog conn delete",
       "summary": "delete a connection profile",
       "description": null,
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing",
       "usage": "plog conn delete <name> [--force]",
       "arguments": [
@@ -469,7 +493,8 @@
         }
       ],
       "output": {
-        "stdout": "one JSON object naming the deleted profile"
+        "stdout": "one JSON object: conn, deleted (true or false), file",
+        "files": "removes the profile from <home>/connections.json, and its source list from <home>/cache/"
       },
       "exitCodes": [
         {
@@ -480,7 +505,7 @@
         {
           "code": 1,
           "meaning": "other failure",
-          "when": "other failure, for example the profile file can't be written"
+          "when": "not deleted: you answered no, or the profile file can't be written"
         },
         {
           "code": 2,
@@ -498,7 +523,7 @@
       "command": "plog token get",
       "summary": "get a service-account access token",
       "description": "plog signs a JWT with the profile's service-account key and exchanges it at the tenant's AM token endpoint.",
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "service account",
       "usage": "plog token get <name> [--scopes \"<scope> <scope> ...\"] [-f token|bearer|json]",
       "arguments": [
@@ -520,7 +545,7 @@
           "default": "fr:am:* fr:idm:*",
           "required": false,
           "tenantSide": false,
-          "description": "Scopes to ask for, separated by spaces; they replace the default."
+          "description": "Scopes to ask for, separated by spaces (or commas); they replace the default."
         },
         {
           "flags": "-f, --format <format>",
@@ -585,6 +610,10 @@
             "description": "the scopes the tenant granted (may be fewer than asked)"
           },
           {
+            "name": "missing_scopes",
+            "description": "scopes asked for but not granted"
+          },
+          {
             "name": "expires_in",
             "description": "seconds until it expires"
           },
@@ -623,7 +652,7 @@
       ],
       "notes": [
         "The token is a credential: pass it straight to the next command; don't paste it into logs or chats.",
-        "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted."
+        "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted, and a warning on stderr names any scope left out."
       ],
       "seeAlso": [
         "plog token decode",
@@ -635,13 +664,13 @@
       "command": "plog token decode",
       "summary": "decode a JWT without checking its signature",
       "description": null,
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing (works offline on the token you pass)",
       "usage": "plog token decode <token>",
       "arguments": [
         {
           "name": "token",
-          "description": "The JWT to decode.",
+          "description": "The JWT to decode (\"Bearer <jwt>\" works too), or - to read it from stdin and keep it off the command line.",
           "required": true,
           "variadic": false
         }
@@ -664,12 +693,12 @@
           "cmd": "plog token decode \"$(plog token get dev)\""
         },
         {
-          "comment": "Decode a token kept in a variable",
-          "cmd": "plog token decode \"$TOKEN\""
+          "comment": "Read the token from a file or a pipe (- is stdin)",
+          "cmd": "plog token decode - < ./token.txt"
         }
       ],
       "output": {
-        "stdout": "one JSON object: header, claims, and exp and iat as UTC times"
+        "stdout": "one JSON object: header, claims, issued_at and expires_at (iat and exp as UTC times)"
       },
       "exitCodes": [
         {
@@ -689,7 +718,8 @@
         }
       ],
       "notes": [
-        "The signature isn't checked: this reads a token, it doesn't prove it's genuine."
+        "The signature isn't checked: this reads a token, it doesn't prove it's genuine.",
+        "Claims can hold personal data (a user's id or name): don't paste the output into chats or tickets."
       ],
       "seeAlso": [
         "plog token validate",
@@ -700,13 +730,13 @@
       "command": "plog token validate",
       "summary": "check a JWT's structure and expiry",
       "description": null,
-      "status": "not built yet (milestone M3)",
+      "status": "built",
       "needs": "nothing (works offline on the token you pass)",
       "usage": "plog token validate <token>",
       "arguments": [
         {
           "name": "token",
-          "description": "The JWT to check.",
+          "description": "The JWT to check, or - to read it from stdin.",
           "required": true,
           "variadic": false
         }
@@ -729,12 +759,12 @@
           "cmd": "plog token validate \"$(plog token get dev)\""
         },
         {
-          "comment": "Check a saved token before reusing it",
-          "cmd": "plog token validate \"$TOKEN\""
+          "comment": "Check a saved token before reusing it (- reads stdin)",
+          "cmd": "plog token validate - < ./token.txt"
         }
       ],
       "output": {
-        "stdout": "one JSON object: valid (true or false), problems, expires_at, seconds_left"
+        "stdout": "one JSON object: valid (true or false), problems (expired, no exp, not yet valid, unsigned), expires_at, seconds_left, issued_at"
       },
       "exitCodes": [
         {
@@ -1686,7 +1716,7 @@
     {
       "name": "config",
       "summary": "plog's folder, profiles, secret variables, log key vs service account",
-      "status": "not written yet (milestone M3)"
+      "status": "written"
     },
     {
       "name": "agents",

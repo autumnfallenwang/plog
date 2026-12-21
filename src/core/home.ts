@@ -1,4 +1,5 @@
-import type { SharedValues } from "./io";
+import { isAbsolute, join, resolve } from "node:path";
+import type { Io, SharedValues } from "./io";
 
 export const DEFAULT_HOME = "~/.plog";
 
@@ -17,4 +18,11 @@ export function chooseHome(
   const fromEnv = env.PLOG_HOME;
   if (fromEnv) return { dir: fromEnv, from: "PLOG_HOME" };
   return { dir: DEFAULT_HOME, from: "default" };
+}
+
+/** A path as the user typed it, made absolute: `~` is the home folder, relative is from cwd. */
+export function expandPath(path: string, io: Pick<Io, "homedir" | "cwd">): string {
+  if (path === "~") return io.homedir;
+  if (path.startsWith("~/") || path.startsWith("~\\")) return join(io.homedir, path.slice(2));
+  return isAbsolute(path) ? path : resolve(io.cwd, path);
 }

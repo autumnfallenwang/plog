@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** v0.1 is being built. The scaffold (M2) is in: every v0.1 command's help, specs and checks, with the commands themselves still to come (M3–M6). See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** v0.1 is being built. `conn` and `token` work (M3); `search`, `tail` and `skill` come next (M4–M6), and their help already describes them. See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 
@@ -40,7 +40,7 @@ From the [releases page](https://github.com/autumnfallenwang/plog/releases): a s
 
 ## Develop
 
-TypeScript on Node 22.12+, pnpm, commander, tsup, Vitest, Biome.
+TypeScript on Node 22.12+, pnpm, commander, yaml, tsup, Vitest, Biome.
 
 ```sh
 pnpm install

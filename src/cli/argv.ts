@@ -74,7 +74,7 @@ export function preprocess(argv: readonly string[]): Preprocessed {
 
 /**
  * Splits a command line the way a POSIX shell would for the simple cases our examples use:
- * quotes, backslashes, and stopping at `|`, `>`, `&&`, `||` or `;` written as separate words.
+ * quotes, backslashes, and stopping at `|`, `<`, `>`, `&&`, `||` or `;` written as separate words.
  */
 export function splitCommandLine(line: string): string[] {
   const words: string[] = [];
@@ -104,6 +104,6 @@ export function splitCommandLine(line: string): string[] {
   }
   if (quote) throw new Error(`unclosed quote in: ${line}`);
   if (inWord) words.push(word);
-  const stop = words.findIndex((w) => ["|", ">", ">>", "&&", "||", ";"].includes(w));
+  const stop = words.findIndex((w) => ["|", "<", ">", ">>", "&&", "||", ";"].includes(w));
   return stop === -1 ? words : words.slice(0, stop);
 }

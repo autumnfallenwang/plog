@@ -33,7 +33,7 @@ plog keeps its files in its own folder, `~/.plog/` by default, separate from pct
 |---|---|
 | `connections.json` (mode 600) | connection profiles |
 | `noise.json` | optional: your own additions to the noise list (format settled in M4) |
-| `cache/` | each profile's log source list, so a search doesn't spend a request on it |
+| `cache/` | each profile's log source list (`sources-<name>.json`, written by `conn add` and `conn validate`), so a search doesn't spend a request on it |
 
 One profile per environment; at least one credential type.
 
@@ -44,7 +44,7 @@ One profile per environment; at least one credential type.
 | `sa_id`, `sa_jwk` | `token` | service account; kept for current `token` use and future features |
 | `description` | – | free text |
 
-Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). `conn show` masks secrets.
+Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). No command prints a stored secret, not even in part: `conn show` says only where each one comes from (the file or a variable).
 
 ## v0.1 commands
 
@@ -76,6 +76,9 @@ plog conn delete <name> [--force] [-v]
 
 - `add` validates by default: log key → `GET /monitoring/logs/sources`; service account → token grant. `--no-validate` skips it.
 - `validate` reports each credential separately (log key: sources list; SA: granted scopes, expiry).
+- Output: one JSON summary on stdout. `add` and `validate` give each credential's check a `status`: `ok` (with the log sources, or the granted scopes and expiry), `refused` (the tenant said no; exit 3), `failed` (no usable answer after retries; exit 4), `incomplete` (a secret or key that is neither saved nor set; exit 2), or `not checked` (`--no-validate`). When a check fails, `add` saves nothing. Both refresh the profile's source list in `cache/`.
+- `--platform` is the tenant's base URL: https, no path. A trailing slash is dropped; anything else is refused with the fixed URL.
+- A secret given by option or file is saved in the profile; one given only by its `PLOG_<NAME>_…` variable is not, so the variable must be set whenever plog uses the profile. When both are given, `add` warns that later commands will use the variable.
 - Differences from pctl: pctl's `conn add -c <config>` is `--from-file` here, because `-c` means `--source` in the log commands. The service account is optional ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)), and pctl's `--admin-username`/`--admin-password` are not carried over: plog never stores admin passwords.
 - `--from-file` reads a YAML file with pctl's keys (`platform`, `sa_id`, `sa_jwk` or `sa_jwk_file`, `log_api_key`, `log_api_secret`, `description`), so a pctl connection file works unchanged; admin fields in it are ignored with a warning. Options given on the command line win over the file.
 - `add` refuses a name that already exists (delete it first).
@@ -91,10 +94,11 @@ plog token decode <token>
 plog token validate <token>
 ```
 
-- plog signs the service-account JWT itself and calls the tenant's token endpoint (no frodo).
+- plog signs the service-account JWT itself (RS256 with WebCrypto, which Node and Bun both have; valid 899 s, as pctl) and exchanges it at `<platform>/am/oauth2/access_token` with the JWT-bearer grant and `client_id=service-account` (no frodo). This POST is the only request plog makes that isn't a GET ([ADR 0003](adr/0003-read-only.md)); a test asserts it.
 - Default scopes: `fr:am:* fr:idm:*` (pctl's). `--scopes` replaces them, for example `--scopes "fr:am:* fr:idm:* fr:idc:esv:read"`.
-- `-f json` includes the granted scopes and expiry, so a missing scope is visible at once.
+- `-f json` includes the granted scopes and expiry, so a missing scope is visible at once: `access_token`, `token_type`, `scope`, `missing_scopes` (asked for, not granted; also a warning on stderr with any format), `expires_in`, `expires_at`.
 - Output of `token get -f token` is the bare token on stdout (for piping into a header file), nothing else.
+- `decode` and `validate` take the token as an argument, as `Bearer <token>`, or as `-` to read it from stdin (keeping it out of the process list). Signatures aren't checked. `validate` exits 0 and reports `valid` and `problems` (expired, no `exp`, not yet valid, unsigned); a token that isn't a JWT is a usage error (exit 2).
 
 ### search
 

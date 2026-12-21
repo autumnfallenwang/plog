@@ -1,6 +1,5 @@
 plog token get: get a service-account access token
 Needs: service account
-Status: not built yet (milestone M3)
 
 USAGE
   plog token get <name> [--scopes "<scope> <scope> ..."] [-f token|bearer|json]
@@ -13,8 +12,8 @@ ARGUMENTS
   <name>  Profile name (see: plog conn list). [required]
 
 OPTIONS
-      --scopes <scopes>  Scopes to ask for, separated by spaces; they replace the default. [default:
-                         fr:am:* fr:idm:*]
+      --scopes <scopes>  Scopes to ask for, separated by spaces (or commas); they replace the
+                         default. [default: fr:am:* fr:idm:*]
   -f, --format <format>  What to print: the bare token, "Bearer <token>", or JSON with the scopes
                          granted and the expiry. Values: token | bearer | json. [default: token]
 
@@ -41,7 +40,7 @@ NOTES
   - The token is a credential: pass it straight to the next command; don't paste it into logs or
     chats.
   - A scope the service account lacks is refused or left out by the tenant; -f json shows what was
-    granted.
+    granted, and a warning on stderr names any scope left out.
 
 SEE ALSO
   plog token decode, plog conn validate, plog help config

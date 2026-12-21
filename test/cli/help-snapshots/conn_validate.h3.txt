@@ -1,6 +1,5 @@
 plog conn validate: check a profile's credentials against the tenant
 Needs: a log API key, a service account, or both (each one present is checked)
-Status: not built yet (milestone M3)
 
 USAGE
   plog conn validate <name>
@@ -45,13 +44,14 @@ EXAMPLES
   plog conn validate prod -v
 
 OUTPUT
-  stdout:  one JSON summary: for the log key, the log sources it can read; for the service account,
-           the granted scopes and expiry
+  stdout:  one JSON summary: ok, and per credential its status ("ok", "refused", "failed" or
+           "incomplete") with the log sources it can read or the scopes granted
+  files:   <home>/cache/sources-<name>.json, refreshed from the tenant's list
 
 EXIT CODES
   0  every credential in the profile works
   1  other failure
-  2  usage: unknown profile
+  2  usage: unknown profile, or a secret or key that isn't saved or set
   3  the tenant refused a credential (the summary says which)
   4  the tenant couldn't be reached after retries
 

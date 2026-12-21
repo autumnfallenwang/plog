@@ -67,6 +67,7 @@ function lintCommand(
   if (!cmd.run && !cmd.milestone && cmd.path[0] !== "help") {
     p("needs a run function, or the milestone that builds it");
   }
+  if (cmd.run && cmd.milestone) p("is built: drop its milestone");
 
   // Examples: 3+ at the first level, each running this command, none naming a real tenant.
   const first = cmd.examples.filter((e) => (e.level ?? 1) === 1);
