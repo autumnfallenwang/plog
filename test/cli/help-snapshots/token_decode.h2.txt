@@ -1,0 +1,49 @@
+plog token decode: decode a JWT without checking its signature
+Needs: nothing (works offline on the token you pass)
+Status: not built yet (milestone M3)
+
+USAGE
+  plog token decode <token>
+
+ARGUMENTS
+  <token>  The JWT to decode. [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # Read a token's header and claims
+  plog token decode <jwt>
+  # Decode a fresh token: which scopes, which subject
+  plog token decode "$(plog token get dev)"
+  # Decode a token kept in a variable
+  plog token decode "$TOKEN"
+
+OUTPUT
+  stdout:  one JSON object: header, claims, and exp and iat as UTC times
+
+EXIT CODES
+  0  decoded
+  1  other failure
+  2  usage: not a JWT
+
+NOTES
+  - The signature isn't checked: this reads a token, it doesn't prove it's genuine.
+
+SEE ALSO
+  plog token validate, plog token get
+
+More: plog token decode -hhh (environment variables, every output field), --help --json

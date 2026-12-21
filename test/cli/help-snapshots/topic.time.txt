@@ -1,0 +1,3 @@
+plog help time: --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag
+
+Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.

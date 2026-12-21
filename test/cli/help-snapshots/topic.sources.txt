@@ -1,0 +1,3 @@
+plog help sources: every log source: what it holds, JSON or text payloads, typical noise
+
+Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.

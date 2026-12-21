@@ -1,0 +1,48 @@
+plog conn delete: delete a connection profile
+Needs: nothing
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn delete <name> [--force]
+
+ARGUMENTS
+  <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
+
+OPTIONS
+      --force  Delete without asking. Needed when stdin isn't a terminal (an agent, a script): plog
+               never waits for an answer that can't come.
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_HOME  plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # Delete a profile (asks first on a terminal)
+  plog conn delete dev
+  # Delete from a script or an agent
+  plog conn delete dev --force
+  # Replace a profile: add never overwrites one
+  plog conn delete dev --force && plog conn add dev --from-file ./dev-conn.yaml
+
+OUTPUT
+  stdout:  one JSON object naming the deleted profile
+
+EXIT CODES
+  0  deleted
+  1  other failure, for example the profile file can't be written
+  2  usage: unknown profile, or no --force without a terminal
+
+SEE ALSO
+  plog conn list, plog conn add

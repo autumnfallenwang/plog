@@ -1,0 +1,44 @@
+plog conn list: list connection profiles
+Needs: nothing
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn list
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # Every profile, without secrets
+  plog conn list
+  # Profiles in another plog folder (also: PLOG_HOME)
+  plog conn list --home ./ci-home
+  # Also where each secret comes from (the file or a variable)
+  plog conn list -v
+
+OUTPUT
+  stdout:  one JSON object: each profile's name, platform, description and which credentials it
+           holds (no secrets)
+
+EXIT CODES
+  0  listed (also when there are none)
+  1  other failure, for example an unreadable profile file
+  2  usage: bad options
+
+SEE ALSO
+  plog conn show, plog conn add, plog help config
+
+More: plog conn list -hhh (environment variables, every output field), --help --json

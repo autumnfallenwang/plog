@@ -1,0 +1,53 @@
+plog conn show: show one profile, secrets masked
+Needs: nothing
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn show <name>
+
+ARGUMENTS
+  <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_<NAME>_LOG_API_SECRET  Log API secret for profile <NAME> (upper case, - becomes _: profile
+                              my-dev → PLOG_MY_DEV_LOG_API_SECRET). Used instead of the secret in
+                              the profile file.
+  PLOG_<NAME>_SA_JWK          Service-account private key (JWK JSON) for profile <NAME>. Used
+                              instead of the key in the profile file.
+  PLOG_HOME                   plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # One profile, secrets masked
+  plog conn show dev
+  # See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET
+  plog conn show dev -v
+  # A profile kept in another plog folder
+  plog conn show prod --home ./ci-home
+
+OUTPUT
+  stdout:  one JSON object: name, platform, description, credentials held and where each secret
+           comes from (masked)
+
+EXIT CODES
+  0  shown
+  1  other failure
+  2  usage: unknown profile (see plog conn list)
+
+SEE ALSO
+  plog conn list, plog conn validate

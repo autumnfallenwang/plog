@@ -9,7 +9,7 @@ pctl is Python. For the new tool we want the stack we use elsewhere (our home ap
 
 ## Decision
 
-TypeScript (strict, ESM) on Node 22 or later, with pnpm (pinned in `packageManager`), `commander` for commands, `tsup` to bundle, Vitest for tests, Biome for lint and format, `zod` for config and option validation, `jose` to sign the service-account JWT. Pure-JavaScript dependencies only in the core, so single binaries stay simple.
+TypeScript (strict, ESM) on Node 22 or later (22.12 or later in practice: commander 15 needs it), with pnpm (pinned in `packageManager`), `commander` for commands, `tsup` to bundle, Vitest for tests, Biome for lint and format, `zod` for config and option validation, `jose` to sign the service-account JWT. Pure-JavaScript dependencies only in the core, so single binaries stay simple.
 
 ## Alternatives considered
 

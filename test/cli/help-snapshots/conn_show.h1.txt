@@ -1,0 +1,34 @@
+plog conn show: show one profile, secrets masked
+Needs: nothing
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn show <name>
+
+ARGUMENTS
+  <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+EXAMPLES
+  # One profile, secrets masked
+  plog conn show dev
+  # See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET
+  plog conn show dev -v
+  # A profile kept in another plog folder
+  plog conn show prod --home ./ci-home
+
+OUTPUT
+  stdout:  one JSON object: name, platform, description, credentials held and where each secret
+           comes from (masked)
+
+EXIT CODES
+  0  shown
+  1  other failure
+  2  usage: unknown profile (see plog conn list)
+
+SEE ALSO
+  plog conn list, plog conn validate
+
+More: plog conn show -hh (shared options), -hhh (everything), --help --json

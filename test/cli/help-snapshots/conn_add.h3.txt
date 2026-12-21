@@ -1,0 +1,87 @@
+plog conn add: save a connection profile and check its credentials
+Needs: nothing (it stores the credentials you give and checks them)
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id>
+    (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>]
+    [--no-validate]
+
+DESCRIPTION
+  A profile holds the tenant URL and a log API key, a service account, or both. search and tail need
+  the log key; token needs the service account. Each credential is checked against the tenant
+  before the profile is saved, unless --no-validate.
+
+ARGUMENTS
+  <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
+
+OPTIONS
+      --platform <url>           Tenant base URL, for example
+                                 https://openam-<tenant>.id.forgerock.io. [required: unless
+                                 --from-file gives it]
+      --log-api-key <id>         Log API key id, from the admin console (Tenant settings, Global
+                                 settings).
+      --log-api-secret <secret>  Log API secret. Or leave it out and set PLOG_<NAME>_LOG_API_SECRET
+                                 instead.
+      --sa-id <id>               Service account id.
+      --sa-jwk-file <path>       File holding the service account's private key (JWK JSON).
+      --sa-jwk <json>            The private key as a JWK JSON string. Prefer --sa-jwk-file: a
+                                 command line is kept in shell history.
+      --description <text>       Free text, shown by plog conn list.
+      --from-file <yaml>         Read the profile from YAML with pctl's keys: platform, sa_id,
+                                 sa_jwk or sa_jwk_file, log_api_key, log_api_secret, description.
+                                 Options on the command line win over the file.
+      --no-validate              Save without checking the credentials against the tenant.
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_<NAME>_LOG_API_SECRET  Log API secret for profile <NAME> (upper case, - becomes _: profile
+                              my-dev → PLOG_MY_DEV_LOG_API_SECRET). Used instead of the secret in
+                              the profile file.
+  PLOG_<NAME>_SA_JWK          Service-account private key (JWK JSON) for profile <NAME>. Used
+                              instead of the key in the profile file.
+  PLOG_HOME                   plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # A profile with a log API key: enough for search and tail
+  plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
+  # A profile with a service account too, for plog token
+  plog conn add prod --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret> --sa-id <sa-id> --sa-jwk-file ./sa-key.json
+  # Reuse a pctl connection file (same YAML keys)
+  plog conn add staging --from-file ./staging-conn.yaml
+  # Keep the secret out of the profile file: give it by variable when plog runs
+  PLOG_DEV_LOG_API_SECRET=<secret> plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id>
+
+OUTPUT
+  stdout:  one JSON summary: the profile name, which credentials it holds, and the result of each
+           check (secrets never printed)
+  files:   <home>/connections.json (owner-only permissions)
+
+EXIT CODES
+  0  saved (and checked, unless --no-validate)
+  1  other failure, for example the profile file can't be written
+  2  usage: bad options, a name that exists, no credential given
+  3  the tenant refused a credential; nothing saved
+  4  the tenant couldn't be reached after retries; nothing saved
+
+NOTES
+  - A name that already exists is refused: delete it first (plog conn delete <name> --force).
+  - pctl's --admin-username and --admin-password are not supported: plog never stores admin
+    passwords.
+  - A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the
+    PLOG_<NAME>_… variables.
+
+SEE ALSO
+  plog conn validate, plog conn list, plog help config

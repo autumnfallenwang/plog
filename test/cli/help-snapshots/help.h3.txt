@@ -1,0 +1,49 @@
+plog help: explain a topic or a command
+Needs: nothing
+
+USAGE
+  plog help [<topic> | <command>]
+
+ARGUMENTS
+  <topic...>  A topic (sources, filters, time, output, exit-codes, rate-limits, config, agents) or a
+              command (search, conn add, …). Without one: every command and topic.
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_HOME  plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # How to write filters for PAIC logs
+  plog help filters
+  # Same as plog conn add -h
+  plog help conn add
+  # Every command and topic
+  plog help
+  # A command's full reference: environment variables, every output field
+  plog help search -hhh
+
+OUTPUT
+  stdout:  the topic, or the command's help, as text
+
+EXIT CODES
+  0  shown
+  1  other failure
+  2  usage: unknown topic or command (the list is shown)
+
+SEE ALSO
+  plog --help

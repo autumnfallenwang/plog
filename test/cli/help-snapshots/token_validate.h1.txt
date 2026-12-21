@@ -1,0 +1,36 @@
+plog token validate: check a JWT's structure and expiry
+Needs: nothing (works offline on the token you pass)
+Status: not built yet (milestone M3)
+
+USAGE
+  plog token validate <token>
+
+ARGUMENTS
+  <token>  The JWT to check. [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+EXAMPLES
+  # Is this token well formed and unexpired?
+  plog token validate <jwt>
+  # Check a fresh token
+  plog token validate "$(plog token get dev)"
+  # Check a saved token before reusing it
+  plog token validate "$TOKEN"
+
+OUTPUT
+  stdout:  one JSON object: valid (true or false), problems, expires_at, seconds_left
+
+EXIT CODES
+  0  checked: read "valid" (an expired token also exits 0)
+  1  other failure
+  2  usage: not a JWT
+
+NOTES
+  - The signature isn't checked; expiry uses this machine's clock.
+
+SEE ALSO
+  plog token decode, plog token get
+
+More: plog token validate -hh (shared options), -hhh (everything), --help --json

@@ -1,0 +1,53 @@
+plog conn validate: check a profile's credentials against the tenant
+Needs: a log API key, a service account, or both (each one present is checked)
+Status: not built yet (milestone M3)
+
+USAGE
+  plog conn validate <name>
+
+DESCRIPTION
+  Each credential in the profile is checked on its own: the log API key by reading the tenant's log
+  source list, the service account by asking for a token.
+
+ARGUMENTS
+  <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # Check every credential in a profile
+  plog conn validate dev
+  # Check a rotated secret before storing it
+  PLOG_DEV_LOG_API_SECRET=<new-secret> plog conn validate dev
+  # See each request made (secrets masked)
+  plog conn validate prod -v
+
+OUTPUT
+  stdout:  one JSON summary: for the log key, the log sources it can read; for the service account,
+           the granted scopes and expiry
+
+EXIT CODES
+  0  every credential in the profile works
+  1  other failure
+  2  usage: unknown profile
+  3  the tenant refused a credential (the summary says which)
+  4  the tenant couldn't be reached after retries
+
+SEE ALSO
+  plog conn add, plog token get, plog help config
+
+More: plog conn validate -hhh (environment variables, every output field), --help --json

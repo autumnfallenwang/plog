@@ -1,0 +1,90 @@
+plog tail: stream live log events to a file, de-duplicated
+Needs: log API key
+Status: not built yet (milestone M5)
+
+USAGE
+  plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration
+    <dur>] [--echo [--no-mask]]
+
+DESCRIPTION
+  Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep
+  their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going
+  through rate limits and network errors.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key (see: plog conn list). [required]
+
+OPTIONS
+  -c, --source <list>   Log sources, comma-separated (see: plog help sources). Checked against the
+                        tenant's own list. [required]
+  -q, --query <filter>  A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
+                        help filters). [filtered on the tenant]
+      --level <name>    Keep this level and the more severe ones: warn keeps warnings and errors.
+                        Values: error | warn | info | debug | all. [default: all] [filtered on the
+                        tenant]
+  -o, --out <file>      The JSONL file to write. [default: ./plog-out/<conn>-tail-<UTC time>.jsonl]
+      --duration <dur>  Stop after this long: 10m, 2h. [default: until Ctrl-C]
+      --echo            Print the events on stdout as they arrive, for a person watching, instead of
+                        a progress line a minute.
+      --no-mask         With --echo: show tokens, JWTs, emails and Authorization values unmasked.
+                        The file always keeps events as returned.
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_<NAME>_LOG_API_SECRET  Log API secret for profile <NAME> (upper case, - becomes _: profile
+                              my-dev → PLOG_MY_DEV_LOG_API_SECRET). Used instead of the secret in
+                              the profile file.
+  PLOG_HOME                   plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # Record two sources during a 20-minute test (run it in the background)
+  plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m
+  # Errors as they happen, for a person watching (masked)
+  plog tail dev -c am-core --level error --echo
+  # Only one journey's authentication events
+  plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq "Login"' --duration 10m
+  # Events arrive 1–3 minutes late: keep tailing 3 minutes after a 20-minute test
+  plog tail dev -c am-core -o live.jsonl --duration 23m
+
+OUTPUT
+  stdout:  one progress line a minute (events per source, duplicates dropped), or the events with
+           --echo; then one JSON summary
+  files:   <out>: one event per line as returned, de-duplicated
+
+OUTPUT FIELDS
+  command, conn, sources  what was run
+  events                  events written, per source
+  duplicates              re-sent events dropped
+  errors                  API and network errors survived
+  gaps                    spans when polling fell behind and events may be missing
+  seconds                 how long it ran
+  file                    path of the JSONL file
+
+EXIT CODES
+  0  stopped by --duration or Ctrl-C
+  1  other failure, for example the file can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile
+  3  the tenant refused the log key
+  4  gave up after repeated API errors (events so far are in the file)
+
+NOTES
+  - Events reach the API 1–3 minutes late: keep tailing 3 minutes after the thing you're watching
+    ends.
+  - Run one tail per environment: the 60 requests a minute are shared with every other reader (see:
+    plog help rate-limits).
+  - The endpoint re-sends batches; plog drops the duplicates and counts them.
+
+SEE ALSO
+  plog search, plog help rate-limits, plog help time

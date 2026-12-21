@@ -1,0 +1,49 @@
+plog token get: get a service-account access token
+Needs: service account
+Status: not built yet (milestone M3)
+
+USAGE
+  plog token get <name> [--scopes "<scope> <scope> ..."] [-f token|bearer|json]
+
+DESCRIPTION
+  plog signs a JWT with the profile's service-account key and exchanges it at the tenant's AM token
+  endpoint.
+
+ARGUMENTS
+  <name>  Profile name (see: plog conn list). [required]
+
+OPTIONS
+      --scopes <scopes>  Scopes to ask for, separated by spaces; they replace the default. [default:
+                         fr:am:* fr:idm:*]
+  -f, --format <format>  What to print: the bare token, "Bearer <token>", or JSON with the scopes
+                         granted and the expiry. Values: token | bearer | json. [default: token]
+
+EXAMPLES
+  # A token for the AM and IDM APIs (the default scopes)
+  plog token get dev
+  # Ask for ESV read access too
+  plog token get dev --scopes "fr:am:* fr:idm:* fr:idc:esv:read"
+  # See which scopes were granted and when the token expires
+  plog token get dev -f json
+
+OUTPUT
+  stdout:  -f token: the bare token and nothing else (for piping); -f bearer: "Bearer <token>"; -f
+           json: one JSON object
+
+EXIT CODES
+  0  printed
+  1  other failure
+  2  usage: unknown profile, or no service account in it
+  3  the tenant refused the service account or a scope
+  4  the tenant couldn't be reached after retries
+
+NOTES
+  - The token is a credential: pass it straight to the next command; don't paste it into logs or
+    chats.
+  - A scope the service account lacks is refused or left out by the tenant; -f json shows what was
+    granted.
+
+SEE ALSO
+  plog token decode, plog conn validate, plog help config
+
+More: plog token get -hh (shared options), -hhh (everything), --help --json

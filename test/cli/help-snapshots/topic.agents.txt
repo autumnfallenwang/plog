@@ -1,0 +1,3 @@
+plog help agents: how coding agents should use plog, and plog skill install
+
+Not written yet: it comes in milestone M6 (docs/plan.md), with the code it describes.

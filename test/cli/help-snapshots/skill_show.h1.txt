@@ -1,0 +1,30 @@
+plog skill show: print the bundled skill, or where it is
+Needs: nothing
+Status: not built yet (milestone M6)
+
+USAGE
+  plog skill show [--path]
+
+OPTIONS
+      --path  Print the folder of the bundled copy instead of SKILL.md.
+
+EXAMPLES
+  # Read the skill without installing it
+  plog skill show
+  # Where the bundled copy is
+  plog skill show --path
+  # Save it to read later
+  plog skill show > plog-skill.md
+
+OUTPUT
+  stdout:  SKILL.md as text, or one path with --path
+
+EXIT CODES
+  0  printed
+  1  other failure
+  2  usage: bad options
+
+SEE ALSO
+  plog skill install, plog help agents
+
+More: plog skill show -hh (shared options), -hhh (everything), --help --json

@@ -194,44 +194,64 @@ A command that needs only a log key, only a service account, or both says so on 
 
 ### `plog <command> -h` (the first level)
 
-Every command shows the same sections, in this order:
+The command-level help, built from the command's spec. The real output of every command at every level is kept as snapshots in `test/cli/help-snapshots/` (this is `search.h1.txt`, shortened); a change to any of them shows up in review. Sections, in this order: title, `Needs:`, `Status:` (only while the command isn't built), USAGE, DESCRIPTION, ARGUMENTS, OPTIONS, EXAMPLES, OUTPUT, EXIT CODES, NOTES, SEE ALSO, and a pointer to the other levels.
 
 ```
 plog search: fetch matching log events to a file and print a JSON summary
+Needs: log API key
+Status: not built yet (milestone M4)
 
 USAGE
-  plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [options]
+  plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>]
+    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]
+
+DESCRIPTION
+  …
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key (see: plog conn list). [required]
 
 OPTIONS
-  -c, --source <list>     Log sources, comma-separated (see: plog help sources). Required.
-      --since <dur>       Window ending now: 30m, 2h, 3d. One of --since or --from/--to is required.
-      --from <ts>         Window start, ISO 8601 UTC (2026-12-16T11:05:00Z) ...
-      --level <name>      error | warn | info | debug | all (default: all). Filtered on the tenant.
-  ...                     (every option: meaning, type, allowed values, default, and whether it filters on the tenant)
+  -c, --source <list>    Log sources, comma-separated (see: plog help sources). Checked against the
+                         tenant's own list. [required]
+      --since <dur>      Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [required:
+                         one of --since or --from with --to]
+      --level <name>     Keep this level and the more severe ones: warn keeps warnings and errors.
+                         Values: error | warn | info | debug | all. [default: all] [filtered on the
+                         tenant]
+  …                       (every option: meaning, type, values, default, required, filtered on the tenant)
 
 EXAMPLES
   # Errors in am-core in the last 30 minutes
   plog search prod -c am-core --level error --since 30m
   # One transaction across AM and IDM
   plog search prod -c am-access,am-core,idm-access --txid 00-abc… --since 2h
-  # Config changes on a day (JSON payloads: filter on fields)
-  plog search prod -c idm-config --from 2026-12-15T00:00:00Z --to 2026-12-16T00:00:00Z -q '/payload/objectId eq "repo.ds"'
+  …
 
 OUTPUT
-  stdout: one JSON summary (fields: window, events, truncated, covered, file, ...; see: plog help output)
-  files:  <out>/events.jsonl, one event per line, written as pages arrive
+  stdout:  one JSON summary: window, sources, filters, events, truncated, covered, warnings, file
+           (see: plog help output)
+  files:   <out>/events.jsonl, one event per line as returned, written as pages arrive
 
 EXIT CODES
-  0 done (also when 0 events or truncated)  1 other failure  2 usage  3 auth  4 API error  5 truncated with --strict
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
 
 NOTES
-  - Events reach the API 1–3 minutes late; a window ending "now" may be incomplete, so every --since
+  - There is no default window: give --since, or --from with --to. Times need a zone (Z or an
+    offset).
+  - Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since
     search carries a recent_window warning. That is expected.
-  - Results come oldest first: if truncated, the newest events are the ones missing; check "covered".
-  - Text payloads (idm-core lines) need -q '/payload co "..."'; JSON payloads use field paths.
+  …
 
 SEE ALSO
-  plog tail, plog help filters, plog help sources, plog help time
+  plog tail, plog help filters, plog help sources, plog help time, plog help output
+
+More: plog search -hh (shared options), -hhh (everything), --help --json
 ```
 
 - At least three examples per command, covering the common cases and one trap. Examples use generic names (`prod`, `00-abc…`), never real tenants.

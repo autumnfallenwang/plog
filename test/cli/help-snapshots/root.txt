@@ -1,0 +1,45 @@
+plog <version>: PingOne Advanced Identity Cloud (PAIC) logs, for coding agents and people
+Read-only: plog never changes a tenant.
+
+USAGE
+  plog <command> [options]
+
+SETUP
+  conn    connection profiles: tenant URL, log API key, optional service account [not built yet: M3]
+  token   service-account access tokens [not built yet: M3]
+  skill   the agent skill that ships with plog, for Claude Code and Codex [not built yet: M6]
+
+LOGS
+  search  fetch matching log events to a file and print a JSON summary [not built yet: M4]
+  tail    stream live log events to a file, de-duplicated [not built yet: M5]
+
+HELP
+  help    explain a topic or a command
+
+START HERE
+  plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
+  plog conn validate dev
+  plog search dev -c am-core --level error --since 30m
+
+TOPICS (plog help <topic>)
+  sources      every log source: what it holds, JSON or text payloads, typical noise [not written
+               yet: M4]
+  filters      _queryFilter on PAIC logs: operators, the leading /, case-insensitive co, text vs
+               JSON payloads, split entries [not written yet: M4]
+  time         --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag [not
+               written yet: M4]
+  output       the JSON summary field by field, the files, masking [not written yet: M4]
+  exit-codes   what each exit code means and what to do
+  rate-limits  60 requests a minute per environment, shared by every reader; pacing; one tail [not
+               written yet: M4]
+  config       plog's folder, profiles, secret variables, log key vs service account [not written
+               yet: M3]
+  agents       how coding agents should use plog, and plog skill install [not written yet: M6]
+
+HELP LEVELS
+  plog <command> -h             the command: usage, options, examples, output, exit codes, notes
+  plog <command> -hh            also the shared options
+  plog <command> -hhh           also environment variables, every output field, every example
+  plog <command> --help --json  everything, as JSON
+
+Version <version>. Home: /plog-test-home (from PLOG_HOME).

@@ -1,0 +1,112 @@
+plog search: fetch matching log events to a file and print a JSON summary
+Needs: log API key
+Status: not built yet (milestone M4)
+
+USAGE
+  plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>]
+    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]
+
+DESCRIPTION
+  Events go to a file page by page, so a killed run keeps what it had; stdout gets one short JSON
+  summary that says which window was searched, how many events matched, and whether the result is
+  complete.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key (see: plog conn list). [required]
+
+OPTIONS
+  -c, --source <list>    Log sources, comma-separated (see: plog help sources). Checked against the
+                         tenant's own list. [required]
+      --since <dur>      Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [required:
+                         one of --since or --from with --to]
+      --from <ts>        Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z, or
+                         2026-12-16T06:05:00-05:00. [required: with --to, unless --since]
+      --to <ts>          Window end, the same format; at most a minute in the future. [required:
+                         with --from, unless --since]
+  -q, --query <filter>   A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
+                         help filters). [filtered on the tenant]
+      --txid <id>        Only events of this transaction (the x-forgerock-transactionid response
+                         header). [filtered on the tenant]
+      --level <name>     Keep this level and the more severe ones: warn keeps warnings and errors.
+                         Values: error | warn | info | debug | all. [default: all] [filtered on the
+                         tenant]
+  -o, --out <dir>        Folder for events.jsonl. [default: ./plog-out/<conn>-search-<UTC time>/]
+      --max-events <n>   Stop after n events; the summary then says "truncated". [default: no cap]
+      --no-noise-filter  Keep events from plog's list of noisy loggers (the only filter applied
+                         after download).
+      --strict           Exit 5 instead of 0 when the result is truncated.
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_<NAME>_LOG_API_SECRET  Log API secret for profile <NAME> (upper case, - becomes _: profile
+                              my-dev → PLOG_MY_DEV_LOG_API_SECRET). Used instead of the secret in
+                              the profile file.
+  PLOG_HOME                   plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # Errors in am-core in the last 30 minutes
+  plog search prod -c am-core --level error --since 30m
+  # One transaction across AM and IDM
+  plog search prod -c am-access,am-core,idm-access --txid 00-abc… --since 2h
+  # Config changes on a day (JSON payloads: filter on fields)
+  plog search prod -c idm-config --from 2026-12-15T00:00:00Z --to 2026-12-16T00:00:00Z -q '/payload/objectId eq "repo.ds"'
+  # Text payloads (idm-core lines): match text, not fields; co ignores case
+  plog search dev -c idm-core --since 1h -q '/payload co "SEVERE"'
+  # A local time works with its offset; the summary shows UTC
+  plog search prod -c am-authentication --from 2026-12-16T06:00:00-05:00 --to 2026-12-16T07:00:00-05:00
+  # Fail (exit 5) instead of returning a partial result
+  plog search prod -c idm-core --since 2h --max-events 50000 --strict
+
+OUTPUT
+  stdout:  one JSON summary: window, sources, filters, events, truncated, covered, warnings, file
+           (see: plog help output)
+  files:   <out>/events.jsonl, one event per line as returned, written as pages arrive
+
+OUTPUT FIELDS
+  command, conn, sources  what was run
+  window                  {from, to}: the window searched, UTC
+  filters                 {query, txid, noise_filter}: what the tenant was asked for
+  events                  events written to the file
+  pages, requests         API pages read and requests made
+  rate_limit_waits        times plog paused for the shared rate limit
+  seconds                 how long the run took
+  truncated               true if the run stopped early
+  reason                  why it stopped early (only when truncated)
+  covered                 {first, last}: timestamps of the first and last event
+  warnings                recent_window, field_filter_split, split_entries, retention (see NOTES)
+  file                    path of events.jsonl
+
+EXIT CODES
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
+
+NOTES
+  - There is no default window: give --since, or --from with --to. Times need a zone (Z or an
+    offset).
+  - Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since
+    search carries a recent_window warning. That is expected.
+  - Results come oldest first: if truncated, the newest events are the ones missing; check
+    "covered".
+  - Text payloads (idm-core lines) need -q '/payload co "..."'; JSON payloads use field paths. co
+    ignores case.
+  - A field filter misses large events the tenant split into two text entries; the
+    field_filter_split warning shows the "or /payload co" form that catches them.
+
+SEE ALSO
+  plog tail, plog help filters, plog help sources, plog help time, plog help output

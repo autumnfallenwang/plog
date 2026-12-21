@@ -1,0 +1,1697 @@
+{
+  "plog": "<version>",
+  "readOnly": true,
+  "commands": [
+    {
+      "command": "plog conn add",
+      "summary": "save a connection profile and check its credentials",
+      "description": "A profile holds the tenant URL and a log API key, a service account, or both. search and tail need the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing (it stores the credentials you give and checks them)",
+      "usage": "plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id> (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>] [--no-validate]",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "Profile name: letters, digits, - and _ (for example dev, prod).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--platform <url>",
+          "short": null,
+          "long": "--platform",
+          "value": "url",
+          "type": "url",
+          "choices": null,
+          "default": null,
+          "required": "unless --from-file gives it",
+          "tenantSide": false,
+          "description": "Tenant base URL, for example https://openam-<tenant>.id.forgerock.io."
+        },
+        {
+          "flags": "--log-api-key <id>",
+          "short": null,
+          "long": "--log-api-key",
+          "value": "id",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Log API key id, from the admin console (Tenant settings, Global settings)."
+        },
+        {
+          "flags": "--log-api-secret <secret>",
+          "short": null,
+          "long": "--log-api-secret",
+          "value": "secret",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Log API secret. Or leave it out and set PLOG_<NAME>_LOG_API_SECRET instead."
+        },
+        {
+          "flags": "--sa-id <id>",
+          "short": null,
+          "long": "--sa-id",
+          "value": "id",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Service account id."
+        },
+        {
+          "flags": "--sa-jwk-file <path>",
+          "short": null,
+          "long": "--sa-jwk-file",
+          "value": "path",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "File holding the service account's private key (JWK JSON)."
+        },
+        {
+          "flags": "--sa-jwk <json>",
+          "short": null,
+          "long": "--sa-jwk",
+          "value": "json",
+          "type": "json",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "The private key as a JWK JSON string. Prefer --sa-jwk-file: a command line is kept in shell history."
+        },
+        {
+          "flags": "--description <text>",
+          "short": null,
+          "long": "--description",
+          "value": "text",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Free text, shown by plog conn list."
+        },
+        {
+          "flags": "--from-file <yaml>",
+          "short": null,
+          "long": "--from-file",
+          "value": "yaml",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Read the profile from YAML with pctl's keys: platform, sa_id, sa_jwk or sa_jwk_file, log_api_key, log_api_secret, description. Options on the command line win over the file."
+        },
+        {
+          "flags": "--no-validate",
+          "short": null,
+          "long": "--no-validate",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Save without checking the credentials against the tenant."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_<NAME>_SA_JWK",
+          "description": "Service-account private key (JWK JSON) for profile <NAME>.",
+          "precedence": "Used instead of the key in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "A profile with a log API key: enough for search and tail",
+          "cmd": "plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>"
+        },
+        {
+          "comment": "A profile with a service account too, for plog token",
+          "cmd": "plog conn add prod --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret> --sa-id <sa-id> --sa-jwk-file ./sa-key.json"
+        },
+        {
+          "comment": "Reuse a pctl connection file (same YAML keys)",
+          "cmd": "plog conn add staging --from-file ./staging-conn.yaml"
+        },
+        {
+          "comment": "Keep the secret out of the profile file: give it by variable when plog runs",
+          "cmd": "PLOG_DEV_LOG_API_SECRET=<secret> plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id>"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: the profile name, which credentials it holds, and the result of each check (secrets never printed)",
+        "files": "<home>/connections.json (owner-only permissions)"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "saved (and checked, unless --no-validate)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the profile file can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, a name that exists, no credential given"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused a credential; nothing saved"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "the tenant couldn't be reached after retries; nothing saved"
+        }
+      ],
+      "notes": [
+        "A name that already exists is refused: delete it first (plog conn delete <name> --force).",
+        "pctl's --admin-username and --admin-password are not supported: plog never stores admin passwords.",
+        "A secret on a command line ends up in shell history; prefer --sa-jwk-file, --from-file, or the PLOG_<NAME>_… variables."
+      ],
+      "seeAlso": [
+        "plog conn validate",
+        "plog conn list",
+        "plog help config"
+      ]
+    },
+    {
+      "command": "plog conn list",
+      "summary": "list connection profiles",
+      "description": null,
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing",
+      "usage": "plog conn list",
+      "arguments": [],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Every profile, without secrets",
+          "cmd": "plog conn list"
+        },
+        {
+          "comment": "Profiles in another plog folder (also: PLOG_HOME)",
+          "cmd": "plog conn list --home ./ci-home"
+        },
+        {
+          "comment": "Also where each secret comes from (the file or a variable)",
+          "cmd": "plog conn list -v"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: each profile's name, platform, description and which credentials it holds (no secrets)"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "listed (also when there are none)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example an unreadable profile file"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog conn show",
+        "plog conn add",
+        "plog help config"
+      ]
+    },
+    {
+      "command": "plog conn show",
+      "summary": "show one profile, secrets masked",
+      "description": null,
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing",
+      "usage": "plog conn show <name>",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "Profile name: letters, digits, - and _ (for example dev, prod).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_<NAME>_SA_JWK",
+          "description": "Service-account private key (JWK JSON) for profile <NAME>.",
+          "precedence": "Used instead of the key in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "One profile, secrets masked",
+          "cmd": "plog conn show dev"
+        },
+        {
+          "comment": "See whether the secret comes from the file or from PLOG_DEV_LOG_API_SECRET",
+          "cmd": "plog conn show dev -v"
+        },
+        {
+          "comment": "A profile kept in another plog folder",
+          "cmd": "plog conn show prod --home ./ci-home"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: name, platform, description, credentials held and where each secret comes from (masked)"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "shown"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: unknown profile (see plog conn list)"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog conn list",
+        "plog conn validate"
+      ]
+    },
+    {
+      "command": "plog conn validate",
+      "summary": "check a profile's credentials against the tenant",
+      "description": "Each credential in the profile is checked on its own: the log API key by reading the tenant's log source list, the service account by asking for a token.",
+      "status": "not built yet (milestone M3)",
+      "needs": "a log API key, a service account, or both (each one present is checked)",
+      "usage": "plog conn validate <name>",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "Profile name: letters, digits, - and _ (for example dev, prod).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_<NAME>_SA_JWK",
+          "description": "Service-account private key (JWK JSON) for profile <NAME>.",
+          "precedence": "Used instead of the key in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Check every credential in a profile",
+          "cmd": "plog conn validate dev"
+        },
+        {
+          "comment": "Check a rotated secret before storing it",
+          "cmd": "PLOG_DEV_LOG_API_SECRET=<new-secret> plog conn validate dev"
+        },
+        {
+          "comment": "See each request made (secrets masked)",
+          "cmd": "plog conn validate prod -v"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: for the log key, the log sources it can read; for the service account, the granted scopes and expiry"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "every credential in the profile works"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: unknown profile"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused a credential (the summary says which)"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "the tenant couldn't be reached after retries"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog conn add",
+        "plog token get",
+        "plog help config"
+      ]
+    },
+    {
+      "command": "plog conn delete",
+      "summary": "delete a connection profile",
+      "description": null,
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing",
+      "usage": "plog conn delete <name> [--force]",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "Profile name: letters, digits, - and _ (for example dev, prod).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--force",
+          "short": null,
+          "long": "--force",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Delete without asking. Needed when stdin isn't a terminal (an agent, a script): plog never waits for an answer that can't come."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Delete a profile (asks first on a terminal)",
+          "cmd": "plog conn delete dev"
+        },
+        {
+          "comment": "Delete from a script or an agent",
+          "cmd": "plog conn delete dev --force"
+        },
+        {
+          "comment": "Replace a profile: add never overwrites one",
+          "cmd": "plog conn delete dev --force && plog conn add dev --from-file ./dev-conn.yaml"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object naming the deleted profile"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "deleted"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the profile file can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: unknown profile, or no --force without a terminal"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog conn list",
+        "plog conn add"
+      ]
+    },
+    {
+      "command": "plog token get",
+      "summary": "get a service-account access token",
+      "description": "plog signs a JWT with the profile's service-account key and exchanges it at the tenant's AM token endpoint.",
+      "status": "not built yet (milestone M3)",
+      "needs": "service account",
+      "usage": "plog token get <name> [--scopes \"<scope> <scope> ...\"] [-f token|bearer|json]",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "Profile name (see: plog conn list).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--scopes <scopes>",
+          "short": null,
+          "long": "--scopes",
+          "value": "scopes",
+          "type": "string",
+          "choices": null,
+          "default": "fr:am:* fr:idm:*",
+          "required": false,
+          "tenantSide": false,
+          "description": "Scopes to ask for, separated by spaces; they replace the default."
+        },
+        {
+          "flags": "-f, --format <format>",
+          "short": "-f",
+          "long": "--format",
+          "value": "format",
+          "type": "choice",
+          "choices": [
+            "token",
+            "bearer",
+            "json"
+          ],
+          "default": "token",
+          "required": false,
+          "tenantSide": false,
+          "description": "What to print: the bare token, \"Bearer <token>\", or JSON with the scopes granted and the expiry."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_SA_JWK",
+          "description": "Service-account private key (JWK JSON) for profile <NAME>.",
+          "precedence": "Used instead of the key in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "A token for the AM and IDM APIs (the default scopes)",
+          "cmd": "plog token get dev"
+        },
+        {
+          "comment": "Ask for ESV read access too",
+          "cmd": "plog token get dev --scopes \"fr:am:* fr:idm:* fr:idc:esv:read\""
+        },
+        {
+          "comment": "See which scopes were granted and when the token expires",
+          "cmd": "plog token get dev -f json"
+        },
+        {
+          "comment": "Ready for an Authorization header",
+          "cmd": "plog token get prod -f bearer"
+        }
+      ],
+      "output": {
+        "stdout": "-f token: the bare token and nothing else (for piping); -f bearer: \"Bearer <token>\"; -f json: one JSON object",
+        "fields": [
+          {
+            "name": "access_token",
+            "description": "the token"
+          },
+          {
+            "name": "token_type",
+            "description": "Bearer"
+          },
+          {
+            "name": "scope",
+            "description": "the scopes the tenant granted (may be fewer than asked)"
+          },
+          {
+            "name": "expires_in",
+            "description": "seconds until it expires"
+          },
+          {
+            "name": "expires_at",
+            "description": "when it expires, UTC"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "printed"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: unknown profile, or no service account in it"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the service account or a scope"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "the tenant couldn't be reached after retries"
+        }
+      ],
+      "notes": [
+        "The token is a credential: pass it straight to the next command; don't paste it into logs or chats.",
+        "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted."
+      ],
+      "seeAlso": [
+        "plog token decode",
+        "plog conn validate",
+        "plog help config"
+      ]
+    },
+    {
+      "command": "plog token decode",
+      "summary": "decode a JWT without checking its signature",
+      "description": null,
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing (works offline on the token you pass)",
+      "usage": "plog token decode <token>",
+      "arguments": [
+        {
+          "name": "token",
+          "description": "The JWT to decode.",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Read a token's header and claims",
+          "cmd": "plog token decode <jwt>"
+        },
+        {
+          "comment": "Decode a fresh token: which scopes, which subject",
+          "cmd": "plog token decode \"$(plog token get dev)\""
+        },
+        {
+          "comment": "Decode a token kept in a variable",
+          "cmd": "plog token decode \"$TOKEN\""
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: header, claims, and exp and iat as UTC times"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "decoded"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: not a JWT"
+        }
+      ],
+      "notes": [
+        "The signature isn't checked: this reads a token, it doesn't prove it's genuine."
+      ],
+      "seeAlso": [
+        "plog token validate",
+        "plog token get"
+      ]
+    },
+    {
+      "command": "plog token validate",
+      "summary": "check a JWT's structure and expiry",
+      "description": null,
+      "status": "not built yet (milestone M3)",
+      "needs": "nothing (works offline on the token you pass)",
+      "usage": "plog token validate <token>",
+      "arguments": [
+        {
+          "name": "token",
+          "description": "The JWT to check.",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Is this token well formed and unexpired?",
+          "cmd": "plog token validate <jwt>"
+        },
+        {
+          "comment": "Check a fresh token",
+          "cmd": "plog token validate \"$(plog token get dev)\""
+        },
+        {
+          "comment": "Check a saved token before reusing it",
+          "cmd": "plog token validate \"$TOKEN\""
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: valid (true or false), problems, expires_at, seconds_left"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "checked: read \"valid\" (an expired token also exits 0)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: not a JWT"
+        }
+      ],
+      "notes": [
+        "The signature isn't checked; expiry uses this machine's clock."
+      ],
+      "seeAlso": [
+        "plog token decode",
+        "plog token get"
+      ]
+    },
+    {
+      "command": "plog skill install",
+      "summary": "install the bundled agent skill for Claude Code or Codex",
+      "description": "Copies the skill that ships with this plog version into the agent's skills folder. The skill carries plog's version, so the two never drift apart.",
+      "status": "not built yet (milestone M6)",
+      "needs": "nothing",
+      "usage": "plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]",
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--for <agent>",
+          "short": null,
+          "long": "--for",
+          "value": "agent",
+          "type": "choice",
+          "choices": [
+            "claude",
+            "codex",
+            "both"
+          ],
+          "default": "claude",
+          "required": false,
+          "tenantSide": false,
+          "description": "Which agent to install for."
+        },
+        {
+          "flags": "--scope <scope>",
+          "short": null,
+          "long": "--scope",
+          "value": "scope",
+          "type": "choice",
+          "choices": [
+            "user",
+            "project"
+          ],
+          "default": "user",
+          "required": false,
+          "tenantSide": false,
+          "description": "user: your home folder, for every project. project: this repo, for everyone who works in it."
+        },
+        {
+          "flags": "--link",
+          "short": null,
+          "long": "--link",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Symlink to the installed package's copy instead of copying, so upgrading plog upgrades the skill (npm installs only)."
+        },
+        {
+          "flags": "--force",
+          "short": null,
+          "long": "--force",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Replace an installed skill of a different version."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "For Claude Code, in your home folder",
+          "cmd": "plog skill install"
+        },
+        {
+          "comment": "For Claude Code and Codex, in this repo",
+          "cmd": "plog skill install --for both --scope project"
+        },
+        {
+          "comment": "After upgrading plog: replace the older installed version",
+          "cmd": "plog skill install --force"
+        },
+        {
+          "comment": "Codex, linked so npm upgrades carry the skill along",
+          "cmd": "plog skill install --for codex --link"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: where the skill was installed, its version, what it replaced"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "installed"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example a folder can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, or a different version is installed (add --force)"
+        }
+      ],
+      "notes": [
+        "Any plog command run with -v warns when an installed skill's version differs from plog's."
+      ],
+      "seeAlso": [
+        "plog skill show",
+        "plog help agents"
+      ]
+    },
+    {
+      "command": "plog skill show",
+      "summary": "print the bundled skill, or where it is",
+      "description": null,
+      "status": "not built yet (milestone M6)",
+      "needs": "nothing",
+      "usage": "plog skill show [--path]",
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--path",
+          "short": null,
+          "long": "--path",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print the folder of the bundled copy instead of SKILL.md."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Read the skill without installing it",
+          "cmd": "plog skill show"
+        },
+        {
+          "comment": "Where the bundled copy is",
+          "cmd": "plog skill show --path"
+        },
+        {
+          "comment": "Save it to read later",
+          "cmd": "plog skill show > plog-skill.md"
+        }
+      ],
+      "output": {
+        "stdout": "SKILL.md as text, or one path with --path"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "printed"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog skill install",
+        "plog help agents"
+      ]
+    },
+    {
+      "command": "plog search",
+      "summary": "fetch matching log events to a file and print a JSON summary",
+      "description": "Events go to a file page by page, so a killed run keeps what it had; stdout gets one short JSON summary that says which window was searched, how many events matched, and whether the result is complete.",
+      "status": "not built yet (milestone M4)",
+      "needs": "log API key",
+      "usage": "plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>] [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key (see: plog conn list).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": null,
+          "required": true,
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "--since <dur>",
+          "short": null,
+          "long": "--since",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": null,
+          "required": "one of --since or --from with --to",
+          "tenantSide": false,
+          "description": "Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d)."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --to, unless --since",
+          "tenantSide": false,
+          "description": "Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z, or 2026-12-16T06:05:00-05:00."
+        },
+        {
+          "flags": "--to <ts>",
+          "short": null,
+          "long": "--to",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --from, unless --since",
+          "tenantSide": false,
+          "description": "Window end, the same format; at most a minute in the future."
+        },
+        {
+          "flags": "-q, --query <filter>",
+          "short": "-q",
+          "long": "--query",
+          "value": "filter",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters)."
+        },
+        {
+          "flags": "--txid <id>",
+          "short": null,
+          "long": "--txid",
+          "value": "id",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "Only events of this transaction (the x-forgerock-transactionid response header)."
+        },
+        {
+          "flags": "--level <name>",
+          "short": null,
+          "long": "--level",
+          "value": "name",
+          "type": "choice",
+          "choices": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "all"
+          ],
+          "default": "all",
+          "required": false,
+          "tenantSide": true,
+          "description": "Keep this level and the more severe ones: warn keeps warnings and errors."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-search-<UTC time>/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for events.jsonl."
+        },
+        {
+          "flags": "--max-events <n>",
+          "short": null,
+          "long": "--max-events",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": "no cap",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after n events; the summary then says \"truncated\"."
+        },
+        {
+          "flags": "--no-noise-filter",
+          "short": null,
+          "long": "--no-noise-filter",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Keep events from plog's list of noisy loggers (the only filter applied after download)."
+        },
+        {
+          "flags": "--strict",
+          "short": null,
+          "long": "--strict",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Exit 5 instead of 0 when the result is truncated."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Errors in am-core in the last 30 minutes",
+          "cmd": "plog search prod -c am-core --level error --since 30m"
+        },
+        {
+          "comment": "One transaction across AM and IDM",
+          "cmd": "plog search prod -c am-access,am-core,idm-access --txid 00-abc… --since 2h"
+        },
+        {
+          "comment": "Config changes on a day (JSON payloads: filter on fields)",
+          "cmd": "plog search prod -c idm-config --from 2026-12-15T00:00:00Z --to 2026-12-16T00:00:00Z -q '/payload/objectId eq \"repo.ds\"'"
+        },
+        {
+          "comment": "Text payloads (idm-core lines): match text, not fields; co ignores case",
+          "cmd": "plog search dev -c idm-core --since 1h -q '/payload co \"SEVERE\"'"
+        },
+        {
+          "comment": "A local time works with its offset; the summary shows UTC",
+          "cmd": "plog search prod -c am-authentication --from 2026-12-16T06:00:00-05:00 --to 2026-12-16T07:00:00-05:00"
+        },
+        {
+          "comment": "Fail (exit 5) instead of returning a partial result",
+          "cmd": "plog search prod -c idm-core --since 2h --max-events 50000 --strict"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: window, sources, filters, events, truncated, covered, warnings, file (see: plog help output)",
+        "files": "<out>/events.jsonl, one event per line as returned, written as pages arrive",
+        "fields": [
+          {
+            "name": "command, conn, sources",
+            "description": "what was run"
+          },
+          {
+            "name": "window",
+            "description": "{from, to}: the window searched, UTC"
+          },
+          {
+            "name": "filters",
+            "description": "{query, txid, noise_filter}: what the tenant was asked for"
+          },
+          {
+            "name": "events",
+            "description": "events written to the file"
+          },
+          {
+            "name": "pages, requests",
+            "description": "API pages read and requests made"
+          },
+          {
+            "name": "rate_limit_waits",
+            "description": "times plog paused for the shared rate limit"
+          },
+          {
+            "name": "seconds",
+            "description": "how long the run took"
+          },
+          {
+            "name": "truncated",
+            "description": "true if the run stopped early"
+          },
+          {
+            "name": "reason",
+            "description": "why it stopped early (only when truncated)"
+          },
+          {
+            "name": "covered",
+            "description": "{first, last}: timestamps of the first and last event"
+          },
+          {
+            "name": "warnings",
+            "description": "recent_window, field_filter_split, split_entries, retention (see NOTES)"
+          },
+          {
+            "name": "file",
+            "description": "path of events.jsonl"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "done (also when 0 events or truncated)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the output can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "API error after retries (events so far are in the file)"
+        },
+        {
+          "code": 5,
+          "meaning": "truncated (with --strict)",
+          "when": "truncated, with --strict"
+        }
+      ],
+      "notes": [
+        "There is no default window: give --since, or --from with --to. Times need a zone (Z or an offset).",
+        "Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.",
+        "Results come oldest first: if truncated, the newest events are the ones missing; check \"covered\".",
+        "Text payloads (idm-core lines) need -q '/payload co \"...\"'; JSON payloads use field paths. co ignores case.",
+        "A field filter misses large events the tenant split into two text entries; the field_filter_split warning shows the \"or /payload co\" form that catches them."
+      ],
+      "seeAlso": [
+        "plog tail",
+        "plog help filters",
+        "plog help sources",
+        "plog help time",
+        "plog help output"
+      ]
+    },
+    {
+      "command": "plog tail",
+      "summary": "stream live log events to a file, de-duplicated",
+      "description": "Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.",
+      "status": "not built yet (milestone M5)",
+      "needs": "log API key",
+      "usage": "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--echo [--no-mask]]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key (see: plog conn list).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": null,
+          "required": true,
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "-q, --query <filter>",
+          "short": "-q",
+          "long": "--query",
+          "value": "filter",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters)."
+        },
+        {
+          "flags": "--level <name>",
+          "short": null,
+          "long": "--level",
+          "value": "name",
+          "type": "choice",
+          "choices": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "all"
+          ],
+          "default": "all",
+          "required": false,
+          "tenantSide": true,
+          "description": "Keep this level and the more severe ones: warn keeps warnings and errors."
+        },
+        {
+          "flags": "-o, --out <file>",
+          "short": "-o",
+          "long": "--out",
+          "value": "file",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-tail-<UTC time>.jsonl",
+          "required": false,
+          "tenantSide": false,
+          "description": "The JSONL file to write."
+        },
+        {
+          "flags": "--duration <dur>",
+          "short": null,
+          "long": "--duration",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "until Ctrl-C",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after this long: 10m, 2h."
+        },
+        {
+          "flags": "--echo",
+          "short": null,
+          "long": "--echo",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print the events on stdout as they arrive, for a person watching, instead of a progress line a minute."
+        },
+        {
+          "flags": "--no-mask",
+          "short": null,
+          "long": "--no-mask",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "With --echo: show tokens, JWTs, emails and Authorization values unmasked. The file always keeps events as returned."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Record two sources during a 20-minute test (run it in the background)",
+          "cmd": "plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m"
+        },
+        {
+          "comment": "Errors as they happen, for a person watching (masked)",
+          "cmd": "plog tail dev -c am-core --level error --echo"
+        },
+        {
+          "comment": "Only one journey's authentication events",
+          "cmd": "plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq \"Login\"' --duration 10m"
+        },
+        {
+          "comment": "Events arrive 1–3 minutes late: keep tailing 3 minutes after a 20-minute test",
+          "cmd": "plog tail dev -c am-core -o live.jsonl --duration 23m"
+        }
+      ],
+      "output": {
+        "stdout": "one progress line a minute (events per source, duplicates dropped), or the events with --echo; then one JSON summary",
+        "files": "<out>: one event per line as returned, de-duplicated",
+        "fields": [
+          {
+            "name": "command, conn, sources",
+            "description": "what was run"
+          },
+          {
+            "name": "events",
+            "description": "events written, per source"
+          },
+          {
+            "name": "duplicates",
+            "description": "re-sent events dropped"
+          },
+          {
+            "name": "errors",
+            "description": "API and network errors survived"
+          },
+          {
+            "name": "gaps",
+            "description": "spans when polling fell behind and events may be missing"
+          },
+          {
+            "name": "seconds",
+            "description": "how long it ran"
+          },
+          {
+            "name": "file",
+            "description": "path of the JSONL file"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "stopped by --duration or Ctrl-C"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the file can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "gave up after repeated API errors (events so far are in the file)"
+        }
+      ],
+      "notes": [
+        "Events reach the API 1–3 minutes late: keep tailing 3 minutes after the thing you're watching ends.",
+        "Run one tail per environment: the 60 requests a minute are shared with every other reader (see: plog help rate-limits).",
+        "The endpoint re-sends batches; plog drops the duplicates and counts them."
+      ],
+      "seeAlso": [
+        "plog search",
+        "plog help rate-limits",
+        "plog help time"
+      ]
+    },
+    {
+      "command": "plog help",
+      "summary": "explain a topic or a command",
+      "description": null,
+      "status": "built",
+      "needs": "nothing",
+      "usage": "plog help [<topic> | <command>]",
+      "arguments": [
+        {
+          "name": "topic",
+          "description": "A topic (sources, filters, time, output, exit-codes, rate-limits, config, agents) or a command (search, conn add, …). Without one: every command and topic.",
+          "required": false,
+          "variadic": true
+        }
+      ],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "How to write filters for PAIC logs",
+          "cmd": "plog help filters"
+        },
+        {
+          "comment": "Same as plog conn add -h",
+          "cmd": "plog help conn add"
+        },
+        {
+          "comment": "Every command and topic",
+          "cmd": "plog help"
+        },
+        {
+          "comment": "A command's full reference: environment variables, every output field",
+          "cmd": "plog help search -hhh"
+        }
+      ],
+      "output": {
+        "stdout": "the topic, or the command's help, as text"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "shown"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: unknown topic or command (the list is shown)"
+        }
+      ],
+      "notes": [],
+      "seeAlso": [
+        "plog --help"
+      ]
+    }
+  ],
+  "sharedOptions": [
+    {
+      "group": "Config",
+      "options": [
+        {
+          "flags": "--home <dir>",
+          "short": null,
+          "long": "--home",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "~/.plog",
+          "required": false,
+          "tenantSide": false,
+          "description": "plog's folder: profiles, noise list, source cache."
+        }
+      ]
+    },
+    {
+      "group": "Runtime",
+      "options": [
+        {
+          "flags": "-v, --verbose",
+          "short": "-v",
+          "long": "--verbose",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "More detail on stderr: each request (secrets masked), timings, local times."
+        }
+      ]
+    },
+    {
+      "group": "Help",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "short": "-h",
+          "long": "--help",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "This command: usage, options, examples, output, exit codes, notes."
+        },
+        {
+          "flags": "--help-more",
+          "short": null,
+          "long": "--help-more",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Also the shared options. Short form: -hh."
+        },
+        {
+          "flags": "--help-all",
+          "short": null,
+          "long": "--help-all",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Also environment variables, the output field reference and every example. Short form: -hhh."
+        },
+        {
+          "flags": "--json",
+          "short": null,
+          "long": "--json",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "With a help flag: the whole spec as JSON, for agents and tools."
+        },
+        {
+          "flags": "--version",
+          "short": null,
+          "long": "--version",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print plog's version."
+        }
+      ]
+    }
+  ],
+  "environment": [
+    {
+      "name": "PLOG_HOME",
+      "description": "plog's folder (default ~/.plog).",
+      "precedence": "Overridden by --home."
+    }
+  ],
+  "exitCodes": [
+    {
+      "code": 0,
+      "meaning": "done"
+    },
+    {
+      "code": 1,
+      "meaning": "other failure"
+    },
+    {
+      "code": 2,
+      "meaning": "usage error"
+    },
+    {
+      "code": 3,
+      "meaning": "authentication error"
+    },
+    {
+      "code": 4,
+      "meaning": "API error after retries"
+    },
+    {
+      "code": 5,
+      "meaning": "truncated (with --strict)"
+    }
+  ],
+  "topics": [
+    {
+      "name": "sources",
+      "summary": "every log source: what it holds, JSON or text payloads, typical noise",
+      "status": "not written yet (milestone M4)"
+    },
+    {
+      "name": "filters",
+      "summary": "_queryFilter on PAIC logs: operators, the leading /, case-insensitive co, text vs JSON payloads, split entries",
+      "status": "not written yet (milestone M4)"
+    },
+    {
+      "name": "time",
+      "summary": "--since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag",
+      "status": "not written yet (milestone M4)"
+    },
+    {
+      "name": "output",
+      "summary": "the JSON summary field by field, the files, masking",
+      "status": "not written yet (milestone M4)"
+    },
+    {
+      "name": "exit-codes",
+      "summary": "what each exit code means and what to do",
+      "status": "written"
+    },
+    {
+      "name": "rate-limits",
+      "summary": "60 requests a minute per environment, shared by every reader; pacing; one tail",
+      "status": "not written yet (milestone M4)"
+    },
+    {
+      "name": "config",
+      "summary": "plog's folder, profiles, secret variables, log key vs service account",
+      "status": "not written yet (milestone M3)"
+    },
+    {
+      "name": "agents",
+      "summary": "how coding agents should use plog, and plog skill install",
+      "status": "not written yet (milestone M6)"
+    }
+  ]
+}

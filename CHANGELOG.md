@@ -4,4 +4,5 @@ All notable changes are listed here, one section per release. Versions follow [s
 
 ## Unreleased
 
-- Repository, design and decisions ([docs/progress.md](docs/progress.md)). No code yet.
+- Scaffold (M2): `plog --help`, every v0.1 command's help at three levels and as JSON, `plog help <topic>`, errors that teach. The commands themselves are not built yet.
+- Repository, design and decisions ([docs/progress.md](docs/progress.md)).

@@ -1,0 +1,17 @@
+plog skill: the agent skill that ships with plog, for Claude Code and Codex
+
+USAGE
+  plog skill <command> [options]
+
+COMMANDS
+  install  install the bundled agent skill for Claude Code or Codex [not built yet: M6]
+  show     print the bundled skill, or where it is [not built yet: M6]
+
+EXAMPLES
+  # For Claude Code, in your home folder
+  plog skill install
+  # Read the skill without installing it
+  plog skill show
+
+SEE ALSO
+  plog skill <command> -h, plog help agents

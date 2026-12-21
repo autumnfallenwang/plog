@@ -1,0 +1,3 @@
+plog help filters: _queryFilter on PAIC logs: operators, the leading /, case-insensitive co, text vs JSON payloads, split entries
+
+Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.

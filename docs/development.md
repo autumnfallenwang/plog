@@ -8,7 +8,7 @@ How plog is built, tested, documented and released. It borrows the dev, docs, li
 
 | From | What | Why |
 |---|---|---|
-| home apps (homeportal) | pnpm with a pinned `packageManager`, Node 22+, TypeScript strict ESM, Biome for lint and format, Vitest | the house stack; same commands in every repo |
+| home apps (homeportal) | pnpm with a pinned `packageManager`, Node 22.12+ (commander 15 needs it), TypeScript strict ESM, Biome for lint and format, Vitest | the house stack; same commands in every repo |
 | home apps | script names `dev`, `build`, `test`, `test:fast`, `typecheck`, `lint`, `lint:fix` | muscle memory across repos |
 | home apps | README + `docs/plan.md` + `docs/progress.md` + `docs/adr/NNNN-*.md` from a template; rule: a decision → ADR, plan updated, progress logged | simple ADRs and md progress, nothing heavier |
 | home apps | a gitignored `private/` folder for notes about live environments | keeps tenant names out of a repo that may go public |
@@ -25,15 +25,19 @@ Not borrowed: turbo and workspaces (one package, so no monorepo), Docker/Helm/Ar
 ```
 plog/
 ├── src/
-│   ├── cli.ts              # commander entry; the bin
-│   ├── commands/           # conn.ts, token.ts, search.ts, tail.ts, skill.ts: each exports its spec (options, examples, notes, output, exit codes)
-│   ├── help/               # spec types, renderers (-h/-hh/-hhh, --json), argv help detection; topics/*.ts
-│   ├── core/               # config (profiles), auth (log key, SA JWT), logapi (windows, paging,
-│   │                       # rate-limit pacing, tail dedupe), output (files, JSON summary, exit codes), time
+│   ├── cli.ts              # the bin: runs main() with the real process
+│   ├── main.ts             # help flags and shared options out of argv, command words → spec, errors → exit codes
+│   ├── cli/                # argv.ts (help levels, shared options, example splitting), parse.ts (commander per command)
+│   ├── commands/           # conn, token, search, tail, skill, help: each exports its spec (options, examples, notes,
+│   │                       # output, exit codes) and, once built, its run function
+│   ├── help/               # spec.ts (types), shared.ts (shared options, env), render.ts (-h/-hh/-hhh, --json),
+│   │                       # lint.ts (the help lint), topics.ts
+│   ├── core/               # exit codes and errors, io, home folder, suggestions, sensitive-data patterns; later
+│   │                       # config (profiles), auth, logapi (windows, paging, pacing, tail dedupe), output, time
 │   └── index.ts            # library exports: the "one core" a later MCP could reuse
 ├── test/
-│   ├── unit/               # core logic
-│   ├── cli/                # --help snapshots, exit codes, summary shape
+│   ├── unit/               # core logic, help lint, repo rules (no @rockcarver, no secrets)
+│   ├── cli/                # help snapshots (help-snapshots/*.txt), examples parse, exit codes and errors
 │   ├── replay/             # commands against recorded, sanitized API responses
 │   └── fixtures/           # the recordings (sanitized)
 ├── skills/plog/            # the official agent skill, shipped in every release
@@ -60,23 +64,24 @@ plog/
 ```jsonc
 {
   "name": "@autumnfallenwang/plog",               // ADR 0017; the command is plog
-  "version": "0.1.0",
+  "version": "0.1.0-dev",                      // 0.1.0 at the release (M7)
   "type": "module",
   "bin": { "plog": "dist/cli.js" },           // tsup output, starts with #!/usr/bin/env node
   "files": ["dist", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.12" },
   "packageManager": "pnpm@10.29.3",
   "scripts": {
     "dev": "tsx src/cli.ts",                   // pnpm dev search <conn> --since 30m ...
     "build": "tsup",                         // M6 adds: && tsx scripts/gen-skill-commands.ts (regenerates skills/plog/references/commands.md)
     "test": "vitest run",                      // unit + cli + replay
     "test:fast": "vitest run test/unit",
-    "test:live": "PLOG_LIVE=1 vitest run test/live",   // local only, read-only, never in CI
+    "test:live": "PLOG_LIVE=1 vitest run test/live",   // M4; local only, read-only, never in CI
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
+    "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts docs .github README.md …",
     "prepack": "pnpm build",
-    "binaries": "bash scripts/binaries.sh"     // bun build --compile for the 5 targets
+    "binaries": "bash scripts/binaries.sh"     // M7; bun build --compile for the 5 targets
   },
   "dependencies": { "commander": "…" },             // zod and jose join in M3
   "devDependencies": { "typescript": "…", "tsup": "…", "tsx": "…", "vitest": "…", "@biomejs/biome": "…", "@types/node": "…" }
@@ -92,13 +97,15 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 | Run from source | `pnpm dev search <conn> -c am-core --since 30m` | no build; quickest loop |
 | Use it like the real thing | `pnpm build && pnpm link --global` → `plog …` anywhere; undo with `pnpm unlink --global` | the working copy is what `plog` runs, for trying it in Claude Code / Codex sessions |
 | Test the exact artifact | `pnpm pack` → `npm i -g ./autumnfallenwang-plog-<ver>.tgz` | what users will install (the homeportal `pack` step; the release names it `plog-<ver>.tgz`) |
-| Before every commit | `pnpm lint && pnpm typecheck && pnpm test` | same as CI |
+| Before every commit | `pnpm lint && pnpm typecheck && pnpm test` | same as CI (CI also builds, smoke-runs `dist/cli.js`, packs, and runs the no-secrets check on the package) |
+| Help changed on purpose | `pnpm test -u`, then review the changed files in `test/cli/help-snapshots/` | the snapshots are the review of the command surface |
+| Format | `pnpm lint:fix` | Biome formats code and JSON only (`files.includes` in `biome.json`); left to itself, Biome 2.6 also rewrites Markdown |
 | Live check, by hand | `pnpm test:live` with a local profile | read-only, small windows; results go in progress.md |
 
 ### Tests
 
 1. **Unit:** time parsing (no default window; `--since`, `--from/--to`), 24 h window splitting, `--level` → server-side filter per source type, noise filter, tail dedupe, pacing from `X-RateLimit-*` headers, summary fields and exit codes. Each pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) gets a test.
-2. **CLI help:** snapshots of `plog --help`, every `plog <cmd>` at `-h`, `-hh` and `-hhh`, every `plog help <topic>`, and `--help --json`; plus a help lint: every option has a description, type and default, every command has 3+ examples at `-h` and the standard sections, every environment variable names the option that overrides it, examples parse with the real CLI, and no example names a real tenant. Each planned error message has a test that triggers it and checks the suggested command.
+2. **CLI help:** snapshots of `plog --help`, every `plog <cmd>` at `-h`, `-hh` and `-hhh`, every `plog help <topic>`, and `--help --json`; plus a help lint: every option has a description, type and default, every command has 3+ examples at `-h` and the standard sections, every environment variable names the option that overrides it, examples parse with the real CLI, and no example names a real tenant. Each planned error message has a test that triggers it and checks the suggested command. The lint is `src/help/lint.ts`; examples are run through the real parser in a dry run (`test/cli/examples.test.ts`), and their profile names must be generic (`dev`, `staging`, `prod`, `sandbox`).
 3. **Replay:** `scripts/record-fixtures.ts` records real responses once (pages with cookies, a 429 with headers, tail redelivery, a text and a JSON payload, a split large entry), then masks hosts, ids, emails, tokens and user names. Tests run the commands against them through a fake `fetch`.
 4. **No-secrets check:** `scripts/check-no-secrets.ts` fails CI if fixtures, `dist/` or the packed `.tgz` contain a tenant host pattern, an email, a JWT, or a key-like string.
 5. **Skill checks:**
@@ -108,7 +115,7 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
    - `plog skill install` tested into a temp HOME for each `--for` and `--scope`, including the version-mismatch refusal.
    - before each release: a short manual try in Claude Code and in Codex (one look-back question, one live tail), logged in progress.md.
 6. **Live (opt-in, local):** a few read-only commands against a real profile; never in CI, so GitHub holds no tenant secrets.
-7. **OS and Node matrix:** CI runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.
+7. **OS and Node matrix:** CI runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22.12, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.
 
 ## Docs flow (home apps style)
 

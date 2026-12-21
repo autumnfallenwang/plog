@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** design done, no code yet. v0.1 is being built: see [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** v0.1 is being built. The scaffold (M2) is in: every v0.1 command's help, specs and checks, with the commands themselves still to come (M3–M6). See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 
@@ -40,7 +40,16 @@ From the [releases page](https://github.com/autumnfallenwang/plog/releases): a s
 
 ## Develop
 
-Planned stack: TypeScript on Node 22+, pnpm, commander, tsup, Vitest, Biome. Commands, tests, docs flow and release steps: [docs/development.md](docs/development.md). Contributing rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+TypeScript on Node 22.12+, pnpm, commander, tsup, Vitest, Biome.
+
+```sh
+pnpm install
+pnpm dev search -h                           # run from source
+pnpm lint && pnpm typecheck && pnpm test     # what CI runs (plus build, pack and the no-secrets check)
+pnpm build && pnpm link --global             # use the working copy as `plog`
+```
+
+Commands, tests, docs flow and release steps: [docs/development.md](docs/development.md). Contributing rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Docs
 

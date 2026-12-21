@@ -1,0 +1,65 @@
+{
+  "name": "@autumnfallenwang/plog",
+  "version": "0.1.0-dev",
+  "description": "Agent-first command line for PingOne Advanced Identity Cloud (PAIC) logs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/autumnfallenwang/plog.git"
+  },
+  "homepage": "https://github.com/autumnfallenwang/plog#readme",
+  "bugs": "https://github.com/autumnfallenwang/plog/issues",
+  "keywords": [
+    "paic",
+    "pingone",
+    "forgerock",
+    "logs",
+    "cli",
+    "agents"
+  ],
+  "type": "module",
+  "bin": {
+    "plog": "dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "tsup",
+    "test": "vitest run",
+    "test:fast": "vitest run test/unit",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts docs .github README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^22.20.8",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
