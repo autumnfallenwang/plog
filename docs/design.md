@@ -110,6 +110,10 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
    "truncated": false, "covered": {"first": "2026-12-16T11:05:02Z", "last": "2026-12-16T11:29:51Z"},
    "file": "plog-out/<name>-search-20261221T180000Z/events.jsonl"}
   ```
+- **Warnings** (a `warnings` array in the summary, never silent):
+  - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so the end may be incomplete.
+  - `split_entries`: the source stores large JSON events as two text/plain entries; plog counts the fragments it saw (the file keeps them as returned) and the help shows the `or /payload co "…"` filter form that catches both halves. Re-joining them is left for a later release.
+  - `retention`: part of the window is older than 30 days and was skipped.
 - **Limits:** `--max-events` caps the run (default: none when writing to a file). When a cap or error stops the run early, `truncated` is `true` with `reason`, and `covered` shows the span actually fetched (results come oldest first).
 - **Exit codes:** 0 done (including 0 events or truncated); 2 usage error; 3 authentication error; 4 API error after retries; 5 truncated with `--strict`.
 
@@ -117,12 +121,12 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
 
 ```
 plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
-          [-o <file.jsonl>] [--duration <dur>] [--echo] [-v]
+          [-o <file.jsonl>] [--duration <dur>] [--echo [--no-mask]] [-v]
 ```
 
 - Polls `/monitoring/logs/tail` per source within the rate limit; de-duplicates events (the endpoint re-sends batches); keeps going through 429s and network errors with backoff.
 - Writes events to the file (default `./plog-out/<name>-tail-<UTC time>.jsonl`); stops after `--duration` or on Ctrl-C, then prints the JSON summary (events per source, duplicates dropped, errors, gaps).
-- stdout during the run: one progress line per minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`). `--echo` prints the events instead, for a person watching.
+- stdout during the run: one progress line per minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`). `--echo` prints the events instead, for a person watching, **masked by default** (tokens, JWTs, emails, `Authorization` values); `--no-mask` shows them raw. The file always keeps events as returned.
 - Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
 
 ### skill

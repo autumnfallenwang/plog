@@ -50,6 +50,47 @@ None of those steps is a single command in any of the three tools; each became a
 - **MCP vs CLI**: in our own pilot comparing REST, frodo CLI and frodo MCP on the same tasks, all passed and MCP took about twice the time and cost. Published comparisons agree that output shape matters more than the protocol ([research/cli-vs-mcp.md](research/cli-vs-mcp.md), [research/agent-log-tools.md](research/agent-log-tools.md)).
 - **The PAIC log API** itself ([research/paic-log-api.md](research/paic-log-api.md)): 24-hour windows, 1,000 events a page, 60 requests a minute per environment shared by every reader, events 1–3 minutes late, results oldest first, a tail endpoint that re-sends batches, and since late 2025 an `environment-access` source that records ESV writes, restarts and promotions.
 
+## Where each finding went
+
+Every issue we planned to fix in pctl, and every log-API behaviour we found, has an answer in plog:
+
+| Finding | plog's answer | When |
+|---|---|---|
+| `--days` silently overrides `--from/--to` | window required, no default; summary shows the window used ([ADR 0007](adr/0007-no-hidden-time-window.md)) | v0.1 (M4) |
+| Silent stop at 100 pages per window | `truncated` + `reason` + `covered` in every summary; `--strict` ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
+| `-l` numbers off by one | named levels `--level error\|warn\|info\|debug\|all` ([design](design.md#search)) | v0.1 (M4) |
+| Level filter after download | filters on the tenant, by payload type ([ADR 0008](adr/0008-filter-on-the-tenant.md)) | v0.1 (M4) |
+| Results lost when a search is killed | events written page by page ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
+| No machine-readable result | one JSON summary on stdout, exit codes ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
+| Polling `search` in loops for live tests | `plog tail` to a file ([design](design.md#tail)) | v0.1 (M5) |
+| ELK tail: stops on first error, no de-duplication, no 429 handling | `tail` de-duplicates, survives 429s and network errors | v0.1 (M5) |
+| Bursting until 429 | pacing from `X-RateLimit-*` headers ([design](design.md#search)) | v0.1 (M4) |
+| `-c` silently defaults to `idm-config` | `-c` required, checked against the tenant's live source list | v0.1 (M4) |
+| Noise list copied from another tool | plog's own list from observed noise, editable ([ADR 0008](adr/0008-filter-on-the-tenant.md), plan Q5) | v0.1 (M4) |
+| Case-insensitive `co` matched every logger name (a query pulled 430,000 events) | `plog help filters`; examples per source ([ADR 0014](adr/0014-help-system.md)) | v0.1 |
+| Token scopes hard-coded (no ESV access) | `token get --scopes`, `-f json` shows granted scopes ([ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)) | v0.1 (M3) |
+| The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
+| Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |
+| Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
+| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default | v0.1; `--mask`/`--fields` v0.2 |
+| Raw lines too many for a model | `stats`, `patterns` ([later features](later-features.md#v02-stats-and-patterns)) | v0.2 |
+| One request across AM and IDM needs several searches | `-c` takes a list (v0.1); `trace <txid>` | v0.1 / v0.3 |
+| `log changes` needs a name, misses `authentication` and ESVs, no diff | `changes` over a window with diffs, full-replace flags | v0.3 |
+| Logs show ids, not names | `--resolve-users` with the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)) | v0.3 |
+| Restarts and ESV applies drive outages | restart timeline from `environment-access` and core logs | v0.3 |
+| An investigation took an hour and 20 queries | `incident` | v0.4 |
+| Live tests: no summary, no "tell me when", several pollers, missed events | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line | v0.4 |
+| Results come oldest first | `covered` shows the span fetched; truncation drops the newest, and the summary says so | v0.1 |
+| Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` later | v0.1 / v0.4 |
+| Tail first call covers 15 s, then re-sends batches | `tail` de-duplication | v0.1 |
+| Large JSON events stored as two text entries | `split_entries` warning and the `or /payload co` form in help; re-joining later | v0.1 / later |
+| Filter path without `/` → opaque 500; window over 24 h → opaque 400 | filters checked before sending; windows split automatically | v0.1 |
+| 60 requests a minute shared by every reader | pacing; later one tail per environment | v0.1 / v0.4 |
+| New `environment-access`, `iga-api`, `jas`, `ws-*` sources | searchable now (live source list); used by `changes` | v0.1 / v0.3 |
+| ELK stack heavy and unused by agents | no backend in plog; [shipping.md](shipping.md); `lnav` for people | done (docs) |
+| Journey testing hard to troubleshoot | out of scope; `trace` covers failed journeys afterwards | v0.3 |
+| Ping's remote MCP returns raw events only | CLI first, summary-first; MCP later only if needed ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)) | – |
+
 ## Conclusion
 
 Leave pctl as it is, and build a new, log-only, agent-first CLI ([ADR 0001](adr/0001-new-log-only-cli.md)) that fixes these traps from the start and adds summary-first commands over time.

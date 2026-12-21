@@ -127,6 +127,8 @@ In the real case behind these numbers, this would have flagged the outage within
 ## Later, when real use needs them
 
 - `plog query "<SQL>" <file>`: SQL over saved JSONL with embedded DuckDB (no server). A native module, so an optional add-on rather than part of the single binary.
+- For people who want to browse a saved or live file: document [lnav](https://lnav.org/) (filters, histograms, follows a growing file) as the local viewer, instead of running ELK.
+- Re-join split large JSON entries (see `split_entries` in [design.md](design.md#search)).
 - `plog ship filebeat|alloy|otel`: print the example shipper configs from [shipping.md](shipping.md).
 - `plog doctor`: auth works, quota left, clock skew, version, skill version.
 - Time helpers: `--around <ts> --span 30m`.
