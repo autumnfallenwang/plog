@@ -269,6 +269,38 @@ a stretch without it, while others keep coming, is reported as an anomaly.
 A preset's filter matches JSON fields, so it misses the rare large event the tenant stored as two
 text entries (see: plog help filters).`;
 
+const agents = `plog is built for coding agents: a command answers one question, writes the events to files, and
+prints one short JSON summary. The skill teaches an agent which command answers which question:
+
+  plog skill install             for Claude Code and Codex, in this folder; again to update it
+  plog skill install --global    in your home folder, for every project
+  plog skill uninstall           takes it out again (--global: out of the home folder)
+  plog skill list                where it is installed, and which version
+  plog skill show                prints it, without installing
+
+START FROM THE QUESTION
+  what happened, why did logins stop    plog incident prod --since 1h
+  what changed, and who did it          plog changes prod --since 24h
+  what happened to this request         plog trace prod <txid> --since 2h
+  which errors, and which are new       plog patterns prod -c am-core --level error --since 1h
+  how many, since when                  plog stats prod --preset logins --since 24h
+  tell me when it is done               plog watch dev --until "restart ready" --duration 30m
+  anything else                         plog search prod -c am-core --since 30m -q '<filter>'
+
+RULES
+  - Read the summary before concluding: truncated, covered and warnings say what was not seen.
+    "No events" in a truncated or too recent window proves nothing.
+  - Never print an events file into the conversation: events hold tokens and personal data, and
+    one minute can be thousands of lines. Ask the file: plog patterns --in <file>, or stats, trace
+    and changes with --in; none of them asks the tenant again.
+  - Filter on the tenant (--level, -q, --txid) and keep the window short.
+  - All readers of an environment share 60 requests a minute: one tail or watch each.
+  - Events arrive 1 to 3 minutes late. For a complete record of a test, search 3 minutes after it.
+  - plog only reads. It never changes a tenant, and a stored secret is never printed.
+
+Not this plog? Linux's ppp package has another program of the same name: plog --version prints one
+version number when it is this one.`;
+
 /** `plog help <topic>`. A topic is written in the milestone that builds what it describes. */
 export const topics: readonly TopicSpec[] = [
   {
@@ -315,7 +347,7 @@ export const topics: readonly TopicSpec[] = [
   {
     name: "agents",
     summary: "how coding agents should use plog, and plog skill install",
-    milestone: "M10",
+    body: agents,
   },
 ];
 

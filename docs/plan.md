@@ -20,7 +20,7 @@ What plog includes so far and next, the questions still open, and the milestones
 
 1. **The feed for log engines (M6):** a complete, resumable stream of the original events for standard shippers, and shipping configs tested end to end with Elasticsearch and Loki ([shipping.md](shipping.md)). plog stays a general-purpose CLI: it runs no backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
 2. **Agent analysis:** `stats` + `patterns` (M7), `trace` + `changes` (M8), `watch` + `incident` (M9) ([later-features.md](later-features.md)).
-3. **The skill** (M10): `skills/plog/` and `skill install | show` ([ADR 0013](adr/0013-official-agent-skill.md)), written once the commands it teaches exist.
+3. **The skill** (M10): `skills/plog/` and `skill install | uninstall | list | show` ([ADR 0013](adr/0013-official-agent-skill.md), [ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)), written once the commands it teaches exist.
 4. **The first release** (M11): GitHub Release with per-OS archives, the npm `.tgz`, the skill zip, checksums and install scripts ([ADR 0015](adr/0015-distribution.md)); package `@autumnfallenwang/plog` ([ADR 0017](adr/0017-package-name.md)). It ships every command built by then.
 
 The full behaviour is in [design.md](design.md).
@@ -39,7 +39,7 @@ The full behaviour is in [design.md](design.md).
 
 | # | Question | Decide by |
 |---|---|---|
-| Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
+| Q2 | Codex's skill path. **Answered in M10** from its docs: `.agents/skills` in the project, `~/.agents/skills` in the home folder ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)) | done |
 | Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? **Answered in M8: no.** The scope is refused for service accounts, and a token with the AM and IDM scopes gets a 401 from the log API | done |
 | Q11 | How far behind live must the feed stay to be complete? **Answered in M6:** everything searchable within 45 s on a busy sandbox source and 60 s on a dev tenant; default lag 2 minutes, overlap 30 s ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
@@ -120,9 +120,11 @@ Done ([progress](progress.md#2026-12-22), [ADR 0024](adr/0024-trace-and-changes.
 
 Done ([progress](progress.md#2026-12-22), [ADR 0025](adr/0025-watch-and-incident.md)): `watch`, `mark` with `mark:` in every `--from` and `--to`, `--backfill` on tail and watch, following a running tail's file, and `incident`. Tested locally (no CI run) and live. Left for a real need: a line of metrics beside the logs, and a trace printed as its events arrive ([later-features.md](later-features.md#later-when-real-use-needs-them)).
 
-### M10: skill ⬜
+### M10: skill ✅
 
-`skills/plog/` (SKILL.md and references, `commands.md` generated), `skill install | show`, skill lint, install tests, the `agents` help topic; tried in Claude Code and Codex. It teaches every command built by then, and the rules found on the way (tail to watch, search after the lag for a complete record; filters on the tenant; the shared rate limit).
+`skills/plog/` (SKILL.md and references, most of them generated), `skill install | uninstall | list | show`, skill lint, install tests, the `agents` help topic; tried in Claude Code and Codex. It teaches every command built by then, and the rules found on the way (tail to watch, search after the lag for a complete record; filters on the tenant; the shared rate limit).
+
+Done ([progress](progress.md#2026-12-22), [ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)): the skill starts from the question and points at the command that answers it; most of its references are generated from the help. Tried with Claude Code and Codex on a made-up outage. Left for M11: the skill inside the single binaries, and a try on a live tail.
 
 ### M11: first release ⬜
 

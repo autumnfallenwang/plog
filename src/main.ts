@@ -4,6 +4,7 @@ import { children, tree } from "./commands/index";
 import { ExitCode, formatError, PlogError, UsageError } from "./core/exit";
 import { chooseHome } from "./core/home";
 import type { Io } from "./core/io";
+import { installedSkills, shownDir, staleSkillWarnings } from "./core/skill";
 import { closest } from "./core/suggest";
 import {
   commandJson,
@@ -65,6 +66,9 @@ export async function main(
       return ExitCode.Done;
     }
     if (!node.run) throw notBuilt(node);
+    if (verbose && node.path[0] !== "skill") {
+      for (const w of staleSkillWarnings(io)) io.err(`warning: ${w}\n`);
+    }
     return await node.run({ io, ...parsed, shared: pre.shared, spec: node });
   } catch (e) {
     if (e instanceof PlogError) {
@@ -146,7 +150,8 @@ function showHelp(node: NodeSpec | undefined, pre: Preprocessed, io: Io): ExitCo
         : commandJson(node);
     io.out(`${JSON.stringify(json, null, 2)}\n`);
   } else if (!node) {
-    io.out(renderRootHelp(tree, topics, VERSION, chooseHome(pre.shared, io.env)));
+    const skills = installedSkills(io).map((s) => shownDir(io, s.dir));
+    io.out(renderRootHelp(tree, topics, VERSION, chooseHome(pre.shared, io.env), skills));
   } else if (node.kind === "group") {
     io.out(renderGroupHelp(node));
   } else {

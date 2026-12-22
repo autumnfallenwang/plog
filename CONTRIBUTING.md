@@ -20,7 +20,7 @@ Claude Code sessions follow the same flow from [CLAUDE.md](CLAUDE.md); the proje
 ## Working rules
 
 1. **Docs flow:** a decision → an ADR (from [the template](docs/adr/0000-template.md)), [plan.md](docs/plan.md) updated, and an entry in [progress.md](docs/progress.md).
-2. **A command or option change** updates, in the same commit: the command's help spec (description, options, 3+ examples, output, exit codes), the agent skill in `skills/plog/`, and the docs. Tests check the names match.
+2. **A command or option change** updates, in the same commit: the command's help spec (description, options, 3+ examples, output, exit codes), the agent skill in `skills/plog/` (`pnpm build` writes its generated half), and the docs. Tests check the names match.
 3. **Tests with every change:** unit tests for logic, help snapshots, replay tests against recorded responses. CI never talks to a real tenant.
 4. **No real tenant data anywhere in the repo:** fixtures are recorded and then sanitized; examples use placeholders (see [SECURITY.md](SECURITY.md)). Notes about real environments stay in your local, gitignored `private/` folder.
 5. Before pushing: the checks in step 3 of the feature flow (see [docs/development.md](docs/development.md)).

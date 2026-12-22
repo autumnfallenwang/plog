@@ -27,6 +27,7 @@ Real tenant names, hosts, ids, keys, tokens, secrets, emails or log content, and
 |---|---|
 | Commands, one spec each | `src/commands/` |
 | API, config, time, filters | `src/core/` |
+| The agent skill | `skills/plog/`: `SKILL.md` and `recipes.md` by hand, the rest written by `pnpm build` (`scripts/gen-skill.ts`) |
 | Tests and the fake tenant | `test/` (`test/fixtures/tenant.ts`) |
 | The checks | `scripts/check-no-secrets.ts` (generic patterns), `scripts/check-outgoing.ts` (what's about to go out) |
 | The guards | `.claude/settings.json` + `scripts/guard-bash.mjs` (for Claude), `.githooks/pre-push` (for everyone; `pnpm install` turns it on) |

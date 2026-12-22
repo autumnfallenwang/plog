@@ -19,4 +19,5 @@ The skill lives in this repo at `skills/plog/` (`SKILL.md` plus `references/`), 
 ## Consequences
 
 - The skill is part of every change's review.
-- Install paths for Codex need re-checking when implemented (its docs disagree on the repo path).
+- Install paths for Codex need re-checking when implemented (its docs disagree on the repo path). Done in M10.
+- The install defaults and `--scope` above were replaced before they were built: see [ADR 0026](0026-skill-install-both-here-update-uninstall.md).

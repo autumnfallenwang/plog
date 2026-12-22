@@ -1,0 +1,36 @@
+plog skill list: show where the agent skill is installed, and which version
+Needs: nothing
+
+USAGE
+  plog skill list
+
+DESCRIPTION
+  Looks in the four places the agents read: for Claude Code and Codex, in the current folder and in
+  your home folder.
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+EXAMPLES
+  # Is the skill installed here, and up to date?
+  plog skill list
+  # Only what needs an update
+  plog skill list | jq .next
+  # Keep the list
+  plog skill list > skills.json
+
+OUTPUT
+  stdout:  one JSON object: this plog's version and a line for each of the four places
+
+EXIT CODES
+  0  listed (also when it is installed nowhere)
+  1  other failure, for example this plog came without its skill
+  2  usage: bad options
+
+NOTES
+  - When both have one, Claude Code uses the home folder's copy, not the project's.
+
+SEE ALSO
+  plog skill install, plog skill uninstall, plog help agents
+
+More: plog skill list -hh (shared options), -hhh (everything), --help --json

@@ -1,0 +1,57 @@
+plog skill list: show where the agent skill is installed, and which version
+Needs: nothing
+
+USAGE
+  plog skill list
+
+DESCRIPTION
+  Looks in the four places the agents read: for Claude Code and Codex, in the current folder and in
+  your home folder.
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_HOME  plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # Is the skill installed here, and up to date?
+  plog skill list
+  # Only what needs an update
+  plog skill list | jq .next
+  # Keep the list
+  plog skill list > skills.json
+
+OUTPUT
+  stdout:  one JSON object: this plog's version and a line for each of the four places
+
+OUTPUT FIELDS
+  version  this plog's version, and its skill's
+  skills   per place: {agent, scope, dir, version, status}; to: where it leads, when it is a link
+  status   current, older (install updates it), newer (than this plog), edited, not_plog (something
+           else is there), absent, unreadable
+  next     the commands that update what is older, or install it
+
+EXIT CODES
+  0  listed (also when it is installed nowhere)
+  1  other failure, for example this plog came without its skill
+  2  usage: bad options
+
+NOTES
+  - When both have one, Claude Code uses the home folder's copy, not the project's.
+
+SEE ALSO
+  plog skill install, plog skill uninstall, plog help agents

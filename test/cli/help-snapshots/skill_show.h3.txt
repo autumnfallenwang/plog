@@ -1,6 +1,5 @@
 plog skill show: print the bundled skill, or where it is
 Needs: nothing
-Status: not built yet (milestone M10)
 
 USAGE
   plog skill show [--path]
@@ -37,7 +36,7 @@ OUTPUT
 
 EXIT CODES
   0  printed
-  1  other failure
+  1  other failure, for example this plog came without its skill
   2  usage: bad options
 
 SEE ALSO

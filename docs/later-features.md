@@ -45,6 +45,7 @@ Every analysis command also takes `--in <file>`, to analyze a saved file without
 - `plog query "<SQL>" <file>`: SQL over saved JSONL with embedded DuckDB (no server). A native module, so an optional add-on rather than part of the single binary.
 - For people who want to browse a saved or live file: document [lnav](https://lnav.org/) (filters, histograms, follows a growing file) as the local viewer, instead of running ELK.
 - Re-join split large JSON entries (see `split_entries` in [design.md](design.md#search)).
+- `plog-out/` ignoring itself in git (a `.gitignore` inside it): the skill now works in project folders, and the folder holds real events.
 - `plog doctor`: auth works, quota left, clock skew, version, skill version.
 - Time helpers: `--around <ts> --span 30m`.
 - A thin, read-only MCP server over the same core, only if a user without a shell appears ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).

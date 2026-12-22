@@ -7,7 +7,7 @@ USAGE
 SETUP
   conn      connection profiles: tenant URL, log API key, optional service account
   token     service-account access tokens
-  skill     the agent skill that ships with plog, for Claude Code and Codex [not built yet: M10]
+  skill     the agent skill that ships with plog, for Claude Code and Codex
 
 LOGS
   search    fetch matching log events to a file and print a JSON summary
@@ -42,7 +42,7 @@ TOPICS (plog help <topic>)
   presets      what plog stats --preset counts, and how to add your own
   shipping     getting plog feed's events into Elasticsearch, Loki or another log engine
   config       plog's folder, profiles, secret variables, log key vs service account
-  agents       how coding agents should use plog, and plog skill install [not written yet: M10]
+  agents       how coding agents should use plog, and plog skill install
 
 HELP LEVELS
   plog <command> -h             the command: usage, options, examples, output, exit codes, notes
@@ -51,3 +51,4 @@ HELP LEVELS
   plog <command> --help --json  everything, as JSON
 
 Version <version>. Home: /plog-test-home (from PLOG_HOME).
+Agent skill: not installed here (plog skill install).

@@ -1,42 +1,50 @@
-plog skill install: install the bundled agent skill for Claude Code or Codex
+plog skill install: install or update the agent skill for Claude Code and Codex, in this folder
 Needs: nothing
-Status: not built yet (milestone M10)
 
 USAGE
-  plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]
+  plog skill install [--for both|claude|codex] [-g] [--link] [--force]
 
 DESCRIPTION
-  Copies the skill that ships with this plog version into the agent's skills folder. The skill
-  carries plog's version, so the two never drift apart.
+  Copies the skill that ships with this plog to where the agents look: for both, in the current
+  folder, unless the options say otherwise. A plog skill that is already there is updated.
 
 OPTIONS
-      --for <agent>    Which agent to install for. Values: claude | codex | both. [default: claude]
-      --scope <scope>  user: your home folder, for every project. project: this repo, for everyone
-                       who works in it. Values: user | project. [default: user]
-      --link           Symlink to the installed package's copy instead of copying, so upgrading plog
-                       upgrades the skill (npm installs only).
-      --force          Replace an installed skill of a different version.
+      --for <agent>  Which agent to install for. Values: both | claude | codex. [default: both]
+  -g, --global       Install in your home folder, for every project, instead of the current folder.
+      --link         With --global: link to the installed package's copy instead of copying it, so
+                     upgrading plog upgrades the skill (npm installs only).
+      --force        Replace a plog skill that was edited, that is from a newer plog, or that is a
+                     link to somewhere else.
 
 EXAMPLES
-  # For Claude Code, in your home folder
+  # For Claude Code and Codex, in this folder
   plog skill install
-  # For Claude Code and Codex, in this repo
-  plog skill install --for both --scope project
-  # After upgrading plog: replace the older installed version
-  plog skill install --force
+  # After upgrading plog: the same command updates it
+  plog skill install
+  # In your home folder, for every project
+  plog skill install --global
+  # Only for Codex
+  plog skill install --for codex
 
 OUTPUT
-  stdout:  one JSON summary: where the skill was installed, its version, what it replaced
+  stdout:  one JSON object: for each agent, the folder and what was done
+  files:   SKILL.md and references/ in each folder
 
 EXIT CODES
-  0  installed
+  0  installed, updated, or already up to date
   1  other failure, for example a folder can't be written
-  2  usage: bad options, or a different version is installed (add --force)
+  2  usage: bad options; or what is there was edited, is from a newer plog (--force), or isn't
+     plog's skill. Nothing was changed
 
 NOTES
-  - Any plog command run with -v warns when an installed skill's version differs from plog's.
+  - In the current folder: .claude/skills/plog (Claude Code) and .agents/skills/plog (Codex). With
+    --global: the same two in your home folder.
+  - Both agents read these folders from where they are started up to the root of the git repository,
+    so install in the root to have the skill everywhere in it. Commit the two folders to share it.
+  - An agent that is running may need a restart to see a new skill.
+  - Any plog command run with -v warns when an installed skill is from another version of plog.
 
 SEE ALSO
-  plog skill show, plog help agents
+  plog skill uninstall, plog skill show, plog help agents
 
 More: plog skill install -hh (shared options), -hhh (everything), --help --json

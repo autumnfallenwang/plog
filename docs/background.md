@@ -83,8 +83,8 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | A profile is saved before its check and removed if the check fails | saved only after every check passes | v0.1 (M3) |
 | The ELK streamer: a tail loop (missed 1.86% of a busy 68 s and 2.64% of another 64 s, live), no document ids (100 events indexed twice in those 64 s: its timed flush and its full-batch flush share one buffer), a failed bulk batch dropped, Elasticsearch and Kibana run in Docker by pctl | `plog feed` misses none and repeats none (live: 0 of 18,693 and 0 of 16,894), resumes from a state file; `plog ship` prints tested configs for the shipper and engine you run; an event shipped twice to Elasticsearch is stored once ([shipping.md](shipping.md)) | M6 |
 | `token decode` and `validate` fail on the tenant's encrypted access tokens with "Invalid payload padding" (exit 1) | they name the encrypted token (JWE), exit 2, and point at `token get -f json` | v0.1 (M3) |
-| The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
-| Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |
+| The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | M10 |
+| Installed tool and skill versions drifted | `plog skill install` updates the installed copy; `-v` warns when it differs ([design](design.md#skill)) | M10 |
 | Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
 | Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default; the analysis commands mask what they print | v0.1, M7 |
 | Raw lines too many for a model | `stats`, `patterns` ([design](design.md#stats)): 20,000 idm-core events (two minutes) become 10 patterns, live | M7 |

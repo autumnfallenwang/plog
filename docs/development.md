@@ -44,8 +44,8 @@ plog/
 │   └── fixtures/           # tenant.ts (the fake tenant), paic/ (response bodies: documented shapes, then recordings)
 ├── skills/plog/            # the official agent skill, shipped in every release
 │   ├── SKILL.md
-│   └── references/         # commands.md (generated), recipes.md, filters.md, paic-facts.md
-├── scripts/                # check-no-secrets.ts (M2), record-fixtures.ts (M4), gen-skill-commands.ts (M6)
+│   └── references/         # recipes.md; generated: commands.md, filters.md, paic-facts.md
+├── scripts/                # check-no-secrets.ts (M2), record-fixtures.ts (M4), gen-skill.ts (M10)
 ├── docs/
 │   ├── design.md           # what v0.1 is and how it behaves
 │   ├── plan.md             # v0.1 in/out, open questions, milestones (✅ ⬜ 🔄)
@@ -74,7 +74,7 @@ plog/
   "packageManager": "pnpm@10.29.3",
   "scripts": {
     "dev": "tsx src/cli.ts",                   // pnpm dev search <conn> --since 30m ...
-    "build": "tsup",                         // M6 adds: && tsx scripts/gen-skill-commands.ts (regenerates skills/plog/references/commands.md)
+    "build": "tsup && tsx scripts/gen-skill.ts",   // the second part refreshes the generated half of skills/plog
     "test": "vitest run",                      // unit + cli + replay
     "test:fast": "vitest run test/unit",
     "test:live": "PLOG_LIVE=1 vitest run test/live",   // M4; local only, read-only, never in CI
@@ -113,10 +113,10 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 3. **Replay:** since M3, a fake tenant (`test/fixtures/tenant.ts`) answers the log source list and the token grant with the bodies in `test/fixtures/paic/`, checks the log key and the signed assertion as the tenant does, and records every request. `test/replay/safety.test.ts` runs every built command and asserts that every request is a GET except the token grant, and that no stored secret reaches stdout or stderr, even with `-v`. Since M4 it also serves `/monitoring/logs` and `/monitoring/logs/tail` (`test/fixtures/logs.ts`): pages with cookies, comma-joined sources, a small `_queryFilter` evaluator with the case rules seen live, the live 400 and 500 answers, rate-limit headers, tail batches. The response shapes come from the live checks; the events are made up in those shapes, never recorded, since real events hold personal data. Tests run the commands against it through a fake `fetch`.
 4. **No-secrets check:** `scripts/check-no-secrets.ts` fails CI if fixtures, `dist/` or the packed `.tgz` contain a tenant host pattern, an email, a JWT, or a key-like string.
 5. **Skill checks:**
-   - *skill lint*: every `plog …` command and `--option` named in `SKILL.md` and the references exists in the CLI; the front-matter version equals `package.json`.
-   - `references/commands.md` regenerated in CI must equal the committed copy (no drift).
+   - *skill lint*: every command line in `SKILL.md` and the references parses with the real CLI, and every command and option they name exists; the front-matter version equals `package.json`.
+   - the generated references and the digest must equal what `scripts/gen-skill.ts` writes (no drift).
    - the no-secrets check covers `skills/` too.
-   - `plog skill install` tested into a temp HOME for each `--for` and `--scope`, including the version-mismatch refusal.
+   - `skill install` and `uninstall` tested in a temporary project and home folder for each `--for`, with and without `--global`: updates, edits, newer versions, links, folders that aren't plog's.
    - before each release: a short manual try in Claude Code and in Codex (one look-back question, one live tail), logged in progress.md.
 6. **Live (opt-in, local):** a few read-only commands against a real profile; never in CI, so GitHub holds no tenant secrets.
 7. **OS and Node matrix:** CI runs on `v*` tags, pull requests (Dependabot's included) and on demand, not on every push. It runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22.12, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.

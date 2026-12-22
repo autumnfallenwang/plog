@@ -4,12 +4,18 @@ USAGE
   plog skill <command> [options]
 
 COMMANDS
-  install  install the bundled agent skill for Claude Code or Codex [not built yet: M10]
-  show     print the bundled skill, or where it is [not built yet: M10]
+  install    install or update the agent skill for Claude Code and Codex, in this folder
+  uninstall  remove the agent skill from this folder, or from the home folder
+  list       show where the agent skill is installed, and which version
+  show       print the bundled skill, or where it is
 
 EXAMPLES
-  # For Claude Code, in your home folder
+  # For Claude Code and Codex, in this folder
   plog skill install
+  # From this folder, for Claude Code and Codex
+  plog skill uninstall
+  # Is the skill installed here, and up to date?
+  plog skill list
   # Read the skill without installing it
   plog skill show
 

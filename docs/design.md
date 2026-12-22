@@ -59,7 +59,7 @@ plog
 ├── tail     live log stream → file (best effort, for watching)
 ├── feed     complete, resumable stream of the original events → files or stdout, for log engines (M6)
 ├── ship     print tested shipper configs: filebeat | alloy | otel (M6)
-└── skill    install | show   (the bundled agent skill)
+└── skill    install | uninstall | list | show   (the bundled agent skill)
 ```
 
 Later milestones add `stats`, `patterns` (M7), `trace`, `changes` (M8), `watch`, `mark` and `incident` (M9), described below.
@@ -270,22 +270,26 @@ One report of what happened ([ADR 0025](adr/0025-watch-and-incident.md)), read f
 ### skill
 
 ```
-plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]   (defaults: claude, user)
-plog skill show [--path]
+plog skill install   [--for both|claude|codex] [-g] [--link] [--force]
+plog skill uninstall [--for both|claude|codex] [-g] [--force]
+plog skill list
+plog skill show      [--path]
 ```
 
-- `install` copies the skill bundled with this plog version into the agent's skills folder:
+- `install` copies the skill bundled with this plog version to where the agents look ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)). By default for both agents, in the current folder:
 
-  | `--for` | `--scope user` | `--scope project` (current repo) |
+  | | current folder (default) | `-g, --global` |
   |---|---|---|
-  | `claude` (default) | `~/.claude/skills/plog/` | `.claude/skills/plog/` |
-  | `codex` | `~/.codex/skills/plog/` | `.agents/skills/plog/` |
-  | `both` | both user folders above | `.agents/skills/plog/` plus a `.claude/skills/plog` symlink to it (the layout our workspaces already use) |
+  | Claude Code | `.claude/skills/plog/` | `~/.claude/skills/plog/` |
+  | Codex | `.agents/skills/plog/` | `~/.agents/skills/plog/` |
 
-  Paths follow the current Claude Code and Codex docs ([Codex skills](https://developers.openai.com/codex/skills)); Codex's pages disagree on the repo path (`.agents/skills` vs `.codex/skills`), so re-check when implementing.
-
-  It refuses to overwrite a different version without `--force`. `--link` makes a symlink to the installed package's copy instead, so `npm i -g` upgrades the skill too (npm installs only).
+  - **Already there:** an older plog skill is updated, the same one is left as it is. It stops before writing anything (exit 2) when the skill there comes from a newer plog or was edited (`--force` replaces it), or when the folder isn't plog's skill (never replaced).
+  - **Warning:** when the home folder holds another version, a project install says so, because Claude Code prefers that one.
+  - `--link` (with `--global`) links to the installed package's copy instead, so `npm i -g` upgrades the skill too.
+- `uninstall` removes what `install` put there, and the folders it leaves empty in a project. Nothing there: exit 0, and it says where there is one, if the other place has it. An edited skill needs `--force`.
+- `list` shows the four places, one line each: agent, scope, folder, version and status (`current`, `older`, `newer`, `edited`, `not_plog`, `absent`, `unreadable`), where a link leads, and the command that updates what is older.
 - `show` prints `SKILL.md` (or, with `--path`, where the bundled copy is), so an agent without the skill installed can still read it.
+- Each prints one JSON object: per agent the folder and what was done (`installed`, `updated`, `unchanged`, `linked`, `removed`, `absent`).
 - Any plog command run with `-v` warns when an installed skill's version differs from the CLI's.
 
 ## Help system
@@ -413,30 +417,31 @@ Planned messages include:
 - rate-limited (with how long plog waited);
 - a truncated result under `--strict` (with the covered span and how to narrow).
 
-## Agent skill (ships with v0.1)
+## Agent skill
 
 The skill follows the Agent Skills format (a folder with `SKILL.md`: YAML front matter with `name` and `description`, then instructions; extra files loaded only when needed). Lesson from pctl and the frodo skill: a skill kept in a separate repo went stale (one documented a version we had already replaced, one taught the `--from/--to` mistake). So this one lives in the plog repo, is versioned with it, and is checked by tests.
 
 ```
 skills/plog/
-├── SKILL.md              # short: when to use plog, the core workflow, rules; ~150 lines max
+├── SKILL.md              # written by hand, 150 lines at most: which command answers which question, the rules
 └── references/
-    ├── commands.md       # generated from the CLI's own definitions at build time (never hand-edited)
-    ├── recipes.md        # look back after a failure; watch a live test; find a transaction; what changed
-    ├── filters.md        # _queryFilter by source: JSON payloads vs text payloads, case, splits, common fields
-    └── paic-facts.md     # 24 h windows, oldest first, 1–3 min lag, 60 requests/min shared, tail re-sends, retention
+    ├── recipes.md        # written by hand: an outage, a live test, one request, what changed, a saved file
+    ├── commands.md       # generated from the command specs
+    ├── filters.md        # generated from the help topics sources and filters
+    └── paic-facts.md     # generated from the help topics time, rate-limits and output
 ```
 
-`SKILL.md` content outline:
-1. **When to use:** any question about what happened in a PAIC tenant (errors, failed logins, config changes, restarts), before guessing from code.
-2. **Core workflow:** pick a window and sources → filter on the tenant (`--level`, `-q`, `--txid`) → `search` to a file → read the JSON summary → query the file (`stats --in`, `patterns --in`, or jq) → narrow and repeat. Never print raw events into the conversation.
-3. **Live tests:** start `tail -o file` in the background before the test, slice the file afterwards; wait 3 minutes for late events.
-4. **Rules:** plog is read-only; never echo secrets or raw payloads (they hold tokens and personal data); check `truncated`, `covered` and `warnings` before concluding "nothing happened" (a `recent_window` warning on a `--since` search is expected); share the 60 requests/min (one tail per environment).
-5. **Pointers:** to the four reference files.
+`pnpm build` writes the generated files, and the version and digest in `SKILL.md`'s front matter (`scripts/gen-skill.ts`). Each fact has one source: the help and the skill can't disagree.
 
-Front matter carries the plog version (`metadata: {plog-version: 0.1.0}`) so `install` and `-v` can compare.
+`SKILL.md`:
+1. **When to use:** any question about what happened in a PAIC tenant, before guessing from code.
+2. **Check it's the right plog:** Linux's `ppp` package has another program of that name.
+3. **Start from the question:** what happened → `incident`; what changed → `changes`; one request → `trace`; new errors → `patterns`; how many, since when → `stats`; tell me when → `watch --until`; anything else → `search`, then the same commands on the file with `--in`.
+4. **Read the summary first:** `truncated`, `covered`, `warnings`, before concluding "nothing happened".
+5. **Rules:** never print raw events (they hold tokens and personal data); filter on the tenant; share the 60 requests a minute; one watch or tail per environment; events arrive 1 to 3 minutes late; plog reads only.
+6. **Pointers** to the reference files.
 
-Day-1 checks (see [development.md](development.md#tests)): every command and option named in the skill exists (`skill lint` test); `references/commands.md` is regenerated and unchanged in CI; the skill and its references contain no tenant names, emails or keys; a manual try in Claude Code and Codex is logged in progress.md before each release.
+Tests: every command line in the skill parses with the real CLI; every command and option it names exists; the generated files and the digest are current; no tenant names, emails or keys. Before a release it is tried by hand in Claude Code and Codex, logged in progress.md.
 
 ## Roadmap
 

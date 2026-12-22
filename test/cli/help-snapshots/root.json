@@ -797,11 +797,11 @@
     },
     {
       "command": "plog skill install",
-      "summary": "install the bundled agent skill for Claude Code or Codex",
-      "description": "Copies the skill that ships with this plog version into the agent's skills folder. The skill carries plog's version, so the two never drift apart.",
-      "status": "not built yet (milestone M10)",
+      "summary": "install or update the agent skill for Claude Code and Codex, in this folder",
+      "description": "Copies the skill that ships with this plog to where the agents look: for both, in the current folder, unless the options say otherwise. A plog skill that is already there is updated.",
+      "status": "built",
       "needs": "nothing",
-      "usage": "plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]",
+      "usage": "plog skill install [--for both|claude|codex] [-g] [--link] [--force]",
       "arguments": [],
       "options": [
         {
@@ -811,29 +811,26 @@
           "value": "agent",
           "type": "choice",
           "choices": [
+            "both",
             "claude",
-            "codex",
-            "both"
+            "codex"
           ],
-          "default": "claude",
+          "default": "both",
           "required": false,
           "tenantSide": false,
           "description": "Which agent to install for."
         },
         {
-          "flags": "--scope <scope>",
-          "short": null,
-          "long": "--scope",
-          "value": "scope",
-          "type": "choice",
-          "choices": [
-            "user",
-            "project"
-          ],
-          "default": "user",
+          "flags": "-g, --global",
+          "short": "-g",
+          "long": "--global",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "user: your home folder, for every project. project: this repo, for everyone who works in it."
+          "description": "Install in your home folder, for every project, instead of the current folder."
         },
         {
           "flags": "--link",
@@ -845,7 +842,7 @@
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Symlink to the installed package's copy instead of copying, so upgrading plog upgrades the skill (npm installs only)."
+          "description": "With --global: link to the installed package's copy instead of copying it, so upgrading plog upgrades the skill (npm installs only)."
         },
         {
           "flags": "--force",
@@ -857,7 +854,7 @@
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Replace an installed skill of a different version."
+          "description": "Replace a plog skill that was edited, that is from a newer plog, or that is a link to somewhere else."
         }
       ],
       "environment": [
@@ -869,30 +866,57 @@
       ],
       "examples": [
         {
-          "comment": "For Claude Code, in your home folder",
+          "comment": "For Claude Code and Codex, in this folder",
           "cmd": "plog skill install"
         },
         {
-          "comment": "For Claude Code and Codex, in this repo",
-          "cmd": "plog skill install --for both --scope project"
+          "comment": "After upgrading plog: the same command updates it",
+          "cmd": "plog skill install"
         },
         {
-          "comment": "After upgrading plog: replace the older installed version",
-          "cmd": "plog skill install --force"
+          "comment": "In your home folder, for every project",
+          "cmd": "plog skill install --global"
         },
         {
-          "comment": "Codex, linked so npm upgrades carry the skill along",
-          "cmd": "plog skill install --for codex --link"
+          "comment": "Only for Codex",
+          "cmd": "plog skill install --for codex"
+        },
+        {
+          "comment": "Everywhere, following npm upgrades of plog",
+          "cmd": "plog skill install --global --link"
         }
       ],
       "output": {
-        "stdout": "one JSON summary: where the skill was installed, its version, what it replaced"
+        "stdout": "one JSON object: for each agent, the folder and what was done",
+        "files": "SKILL.md and references/ in each folder",
+        "fields": [
+          {
+            "name": "version",
+            "description": "the version of plog, and of the skill it installs"
+          },
+          {
+            "name": "scope",
+            "description": "project (the current folder) or global (the home folder)"
+          },
+          {
+            "name": "skills",
+            "description": "per agent: {agent, action, dir}; action is installed, updated (from: the version before), unchanged, or linked (the place is a link)"
+          },
+          {
+            "name": "warnings",
+            "description": "global_copy_wins: Claude Code will use another version, the one in your home folder"
+          },
+          {
+            "name": "next",
+            "description": "the command that settles the warning"
+          }
+        ]
       },
       "exitCodes": [
         {
           "code": 0,
           "meaning": "done",
-          "when": "installed"
+          "when": "installed, updated, or already up to date"
         },
         {
           "code": 1,
@@ -902,14 +926,209 @@
         {
           "code": 2,
           "meaning": "usage error",
-          "when": "usage: bad options, or a different version is installed (add --force)"
+          "when": "usage: bad options; or what is there was edited, is from a newer plog (--force), or isn't plog's skill. Nothing was changed"
         }
       ],
       "notes": [
-        "Any plog command run with -v warns when an installed skill's version differs from plog's."
+        "In the current folder: .claude/skills/plog (Claude Code) and .agents/skills/plog (Codex). With --global: the same two in your home folder.",
+        "Both agents read these folders from where they are started up to the root of the git repository, so install in the root to have the skill everywhere in it. Commit the two folders to share it.",
+        "An agent that is running may need a restart to see a new skill.",
+        "Any plog command run with -v warns when an installed skill is from another version of plog."
       ],
       "seeAlso": [
+        "plog skill uninstall",
         "plog skill show",
+        "plog help agents"
+      ]
+    },
+    {
+      "command": "plog skill uninstall",
+      "summary": "remove the agent skill from this folder, or from the home folder",
+      "description": "Removes what plog skill install put there: for Claude Code and Codex, in the current folder, unless the options say otherwise. Only plog's own skill is ever removed.",
+      "status": "built",
+      "needs": "nothing",
+      "usage": "plog skill uninstall [--for both|claude|codex] [-g] [--force]",
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--for <agent>",
+          "short": null,
+          "long": "--for",
+          "value": "agent",
+          "type": "choice",
+          "choices": [
+            "both",
+            "claude",
+            "codex"
+          ],
+          "default": "both",
+          "required": false,
+          "tenantSide": false,
+          "description": "Which agent to uninstall for."
+        },
+        {
+          "flags": "-g, --global",
+          "short": "-g",
+          "long": "--global",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Remove it from your home folder instead of the current folder."
+        },
+        {
+          "flags": "--force",
+          "short": null,
+          "long": "--force",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Also remove a skill that was edited after it was installed."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "From this folder, for Claude Code and Codex",
+          "cmd": "plog skill uninstall"
+        },
+        {
+          "comment": "From your home folder",
+          "cmd": "plog skill uninstall --global"
+        },
+        {
+          "comment": "Only Claude Code's",
+          "cmd": "plog skill uninstall --for claude"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: for each agent, the folder and what was done",
+        "fields": [
+          {
+            "name": "scope",
+            "description": "project (the current folder) or global (the home folder)"
+          },
+          {
+            "name": "skills",
+            "description": "per agent: {agent, action, dir, from}; action is removed (from: its version) or absent"
+          },
+          {
+            "name": "elsewhere, next",
+            "description": "when nothing was here: where there is one, and the command that removes it"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "removed, or there was nothing to remove"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example a folder can't be changed"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options; or what is there was edited (--force), or isn't plog's skill. Nothing was changed"
+        }
+      ],
+      "notes": [
+        "In the current folder: .claude/skills/plog (Claude Code) and .agents/skills/plog (Codex). With --global: the same two in your home folder.",
+        "In a project, .claude and .agents are removed too when nothing else is in them."
+      ],
+      "seeAlso": [
+        "plog skill install",
+        "plog help agents"
+      ]
+    },
+    {
+      "command": "plog skill list",
+      "summary": "show where the agent skill is installed, and which version",
+      "description": "Looks in the four places the agents read: for Claude Code and Codex, in the current folder and in your home folder.",
+      "status": "built",
+      "needs": "nothing",
+      "usage": "plog skill list",
+      "arguments": [],
+      "options": [],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Is the skill installed here, and up to date?",
+          "cmd": "plog skill list"
+        },
+        {
+          "comment": "Only what needs an update",
+          "cmd": "plog skill list | jq .next"
+        },
+        {
+          "comment": "Keep the list",
+          "cmd": "plog skill list > skills.json"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON object: this plog's version and a line for each of the four places",
+        "fields": [
+          {
+            "name": "version",
+            "description": "this plog's version, and its skill's"
+          },
+          {
+            "name": "skills",
+            "description": "per place: {agent, scope, dir, version, status}; to: where it leads, when it is a link"
+          },
+          {
+            "name": "status",
+            "description": "current, older (install updates it), newer (than this plog), edited, not_plog (something else is there), absent, unreadable"
+          },
+          {
+            "name": "next",
+            "description": "the commands that update what is older, or install it"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "listed (also when it is installed nowhere)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example this plog came without its skill"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options"
+        }
+      ],
+      "notes": [
+        "When both have one, Claude Code uses the home folder's copy, not the project's."
+      ],
+      "seeAlso": [
+        "plog skill install",
+        "plog skill uninstall",
         "plog help agents"
       ]
     },
@@ -917,7 +1136,7 @@
       "command": "plog skill show",
       "summary": "print the bundled skill, or where it is",
       "description": null,
-      "status": "not built yet (milestone M10)",
+      "status": "built",
       "needs": "nothing",
       "usage": "plog skill show [--path]",
       "arguments": [],
@@ -968,7 +1187,7 @@
         {
           "code": 1,
           "meaning": "other failure",
-          "when": "other failure"
+          "when": "other failure, for example this plog came without its skill"
         },
         {
           "code": 2,
@@ -4251,7 +4470,7 @@
     {
       "name": "agents",
       "summary": "how coding agents should use plog, and plog skill install",
-      "status": "not written yet (milestone M10)"
+      "status": "written"
     }
   ]
 }

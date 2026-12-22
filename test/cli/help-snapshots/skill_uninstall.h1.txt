@@ -1,0 +1,41 @@
+plog skill uninstall: remove the agent skill from this folder, or from the home folder
+Needs: nothing
+
+USAGE
+  plog skill uninstall [--for both|claude|codex] [-g] [--force]
+
+DESCRIPTION
+  Removes what plog skill install put there: for Claude Code and Codex, in the current folder,
+  unless the options say otherwise. Only plog's own skill is ever removed.
+
+OPTIONS
+      --for <agent>  Which agent to uninstall for. Values: both | claude | codex. [default: both]
+  -g, --global       Remove it from your home folder instead of the current folder.
+      --force        Also remove a skill that was edited after it was installed.
+
+EXAMPLES
+  # From this folder, for Claude Code and Codex
+  plog skill uninstall
+  # From your home folder
+  plog skill uninstall --global
+  # Only Claude Code's
+  plog skill uninstall --for claude
+
+OUTPUT
+  stdout:  one JSON object: for each agent, the folder and what was done
+
+EXIT CODES
+  0  removed, or there was nothing to remove
+  1  other failure, for example a folder can't be changed
+  2  usage: bad options; or what is there was edited (--force), or isn't plog's skill. Nothing was
+     changed
+
+NOTES
+  - In the current folder: .claude/skills/plog (Claude Code) and .agents/skills/plog (Codex). With
+    --global: the same two in your home folder.
+  - In a project, .claude and .agents are removed too when nothing else is in them.
+
+SEE ALSO
+  plog skill install, plog help agents
+
+More: plog skill uninstall -hh (shared options), -hhh (everything), --help --json

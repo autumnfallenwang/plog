@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** being built; no release yet. `conn`, `token`, `search`, `tail`, and `feed` + `ship` for log engines (Elasticsearch, Loki and others through standard shippers) work (M3–M6), and `stats`, `patterns`, `trace` and `changes` answer questions without printing events (M7, M8), and `watch` and `incident` follow a tenant live and report on an outage (M9). Next: the skill and the first release ([ADR 0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md)). See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** being built; no release yet. `conn`, `token`, `search`, `tail`, and `feed` + `ship` for log engines (Elasticsearch, Loki and others through standard shippers) work (M3–M6), and `stats`, `patterns`, `trace` and `changes` answer questions without printing events (M7, M8), and `watch` and `incident` follow a tenant live and report on an outage (M9). The agent skill teaches Claude Code and Codex to use them (M10). Next: the first release ([ADR 0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md)). See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 
@@ -31,13 +31,13 @@ Agents (Claude Code, Codex) troubleshoot PAIC by reading logs. The tools we used
 | `plog trace` | Follow one transaction across AM and IDM as a timeline |
 | `plog changes` | Who changed which config and ESVs, with diffs, and when AM and IDM restarted |
 | `plog incident` | One report of an outage: logins, changes and restarts before it, new errors |
-| `plog skill install \| show` | Install the bundled agent skill for Claude Code or Codex |
+| `plog skill install \| uninstall \| list \| show` | The bundled agent skill, for Claude Code and Codex: in this folder, or everywhere with `--global` |
 
 ```sh
 plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <id> --log-api-secret <secret>
 plog search dev -c am-core --level error --since 30m
 plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m
-plog skill install --for both --scope project
+plog skill install                           # for Claude Code and Codex, in this folder
 ```
 
 Every command explains itself: `-h` (with examples), `-hh` (plus shared options), `-hhh` (everything), `--help --json`, and `plog help <topic>`. Full behaviour: [docs/design.md](docs/design.md). Ideas for later: [later features](docs/later-features.md).
@@ -104,6 +104,7 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0023](docs/adr/0023-stats-and-patterns-analyse-locally.md) | `stats` and `patterns`: fetch once, analyse locally, answer in one screen |
 | [0024](docs/adr/0024-trace-and-changes.md) | `trace` follows the root of a transaction id; `changes` reads every source of change and groups by save |
 | [0025](docs/adr/0025-watch-and-incident.md) | `watch` prints a line when something happens and ends on a condition; `incident` puts facts in order and names no cause |
+| [0026](docs/adr/0026-skill-install-both-here-update-uninstall.md) | `skill install` serves both agents in the current folder, updates in place, and has an uninstall |
 
 ## License
 

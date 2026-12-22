@@ -6,6 +6,13 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **M10: the agent skill, `plog skill install`, `uninstall`, `list` and `show`** ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)).
+  - **New defaults, decided before building:** both agents, in the current folder; `--global` for the home folder; an older skill is updated without an option; `uninstall` takes out what `install` put there. Edited, newer and foreign skills are refused before anything is written. `list` shows what is where.
+  - **Checked first:** Codex reads `.agents/skills` (plan Q2), not the `~/.codex/skills` of our design; since 0.176 it shows its model only the names of skills; Claude Code prefers the home folder's copy over the project's, so `install` warns about an old one there.
+  - **The skill** (`skills/plog/`) starts from the question: what happened, what changed, one request, new errors, how many, tell me when. `commands.md`, `filters.md` and `paic-facts.md` are generated from the help by `pnpm build`. The `agents` help topic is written, so every topic is.
+  - **Tried with both agents** (Claude Code with Sonnet, Codex 0.179; a made-up outage in a saved file, no tenant): each used the skill unasked, started with `plog incident --in`, and found the planted cause. Asked about a tenant without a profile, both said they couldn't look, and neither asked for a secret. The skill got three additions from watching them: the exact `conn add` command to hand over, what a script may print from an events file, and keeping `plog-out/` out of git.
+  - **Installed from the packed package** into a temporary prefix: install, `--global --link` and uninstall work from there.
+
 - **M9: `plog watch`, `plog mark`, `plog incident` and `--backfill`** ([ADR 0025](adr/0025-watch-and-incident.md)).
   - **Live check first** (sandbox, dev, staging; read-only, counts and shapes): the tail endpoint takes a filter, and one for what matters brought 49 events where the unfiltered tail brought 22,516; tail runs 20–40 s behind; tail and search return the same bytes ([research](research/tail-late-events.md)); each tenant had 3 to 5 stretches without a successful login in 29 days, so `incident` had real cases.
   - **tail's loop is shared** (`src/commands/polling.ts`), so watch has the same de-duplication, retries and gaps. `changes`' reading is shared with `incident` the same way.

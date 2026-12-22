@@ -250,6 +250,8 @@ export function renderRootHelp(
   topicList: readonly TopicSpec[],
   version: string,
   home: HomeChoice,
+  /** Folders that hold the agent skill, as shown to the user. */
+  skills: readonly string[],
 ): string {
   const lines = [
     `plog ${version}: PingOne Advanced Identity Cloud (PAIC) logs, for coding agents and people`,
@@ -304,7 +306,11 @@ export function renderRootHelp(
     ),
   );
   const from = home.from === "default" ? "default" : `from ${home.from}`;
-  lines.push("", `Version ${version}. Home: ${home.dir} (${from}).`);
+  lines.push(
+    "",
+    `Version ${version}. Home: ${home.dir} (${from}).`,
+    `Agent skill: ${skills.length ? `in ${skills.join(", ")}` : "not installed here (plog skill install)"}.`,
+  );
   return `${lines.join("\n")}\n`;
 }
 
