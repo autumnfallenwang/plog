@@ -1,1 +1,4 @@
-{ "error_description": "Unknown/invalid scope(s): [fr:idc:esv:read]", "error": "invalid_scope" }
+{
+  "error_description": "Unsupported scope for service account: fr:idc:esv:read",
+  "error": "invalid_scope"
+}

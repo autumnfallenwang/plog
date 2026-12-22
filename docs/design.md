@@ -99,6 +99,7 @@ plog token validate <token>
 - `-f json` includes the granted scopes and expiry, so a missing scope is visible at once: `access_token`, `token_type`, `scope`, `missing_scopes` (asked for, not granted; also a warning on stderr with any format), `expires_in`, `expires_at`.
 - Output of `token get -f token` is the bare token on stdout (for piping into a header file), nothing else.
 - `decode` and `validate` take the token as an argument, as `Bearer <token>`, or as `-` to read it from stdin (keeping it out of the process list). Signatures aren't checked. `validate` exits 0 and reports `valid` and `problems` (expired, no `exp`, not yet valid, unsigned); a token that isn't a JWT is a usage error (exit 2).
+- A tenant may encrypt the access tokens it issues: the sandbox tenant of M3's live check gave the service account a JWE (five parts), which nobody but the tenant can read. So `token get` never relies on reading its token (scopes and expiry come from the grant's answer, in `-f json`), and `decode` and `validate` on a JWE say so and point at `token get -f json`. They are for JWTs from elsewhere, such as ID tokens.
 
 ### search
 

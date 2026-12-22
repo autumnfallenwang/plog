@@ -507,7 +507,38 @@ describe("conn validate", () => {
     expect(r.code).toBe(3);
     expect(r.json.ok).toBe(false);
     expect(r.json.log_key.status).toBe("refused");
-    expect(r.err).toMatch(/try: {2}plog conn validate dev/);
+    // Not "try: plog conn validate dev", the command just run: where the secret came from instead.
+    expect(r.err).toMatch(/Log API keys\)\. The secret came from PLOG_DEV_LOG_API_SECRET\./);
+    expect(r.err).toMatch(/try: {2}PLOG_DEV_LOG_API_SECRET=<secret> plog conn validate dev\n$/);
+  });
+
+  it("says a refused secret came from the profile, and how to replace it", async () => {
+    await h.plog(addDev("--log-api-key", LOG_KEY_ID, "--log-api-secret", "old", "--no-validate"));
+    const r = await h.plog(["conn", "validate", "dev"]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("The secret came from profile dev.");
+    expect(r.err).toContain(
+      [
+        "  try:  PLOG_DEV_LOG_API_SECRET=<secret> plog conn validate dev",
+        "        plog conn delete dev --force",
+        `        plog conn add dev --platform ${PLATFORM} --log-api-key ${LOG_KEY_ID} --log-api-secret <secret>`,
+      ].join("\n"),
+    );
+    expect(r.err).not.toMatch(/try: {2}plog conn validate dev/);
+  });
+
+  it("says a refused service-account key came from the profile", async () => {
+    await h.plog(addDev("--sa-id", SA_ID, "--sa-jwk-file", keyFile(OTHER_JWK), "--no-validate"));
+    const r = await h.plog(["conn", "validate", "dev"]);
+    expect(r.code).toBe(3);
+    expect(r.json.service_account.status).toBe("refused");
+    expect(r.err).toMatch(
+      /clock is off \(the signed assertion carries the time\)\. The key came from profile dev\./,
+    );
+    expect(r.err).toContain('try:  PLOG_DEV_SA_JWK="$(cat ./sa-key.json)" plog conn validate dev');
+    expect(r.err).toContain(
+      `plog conn add dev --platform ${PLATFORM} --sa-id ${SA_ID} --sa-jwk-file ./sa-key.json`,
+    );
   });
 
   it("reports a missing secret as incomplete and still checks the other credential", async () => {

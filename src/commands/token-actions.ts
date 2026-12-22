@@ -71,13 +71,23 @@ async function readToken(io: Io, arg: string, command: string): Promise<DecodedJ
   const input = arg === "-" ? await io.readStdin() : arg;
   const result = decodeJwt(input);
   if (result.ok) return result.jwt;
-  const opaque = !input.trim().includes(".");
+  if (result.encrypted) {
+    throw new UsageError({
+      message: `not a JWT: ${result.problem}.`,
+      why: "A tenant can encrypt the access tokens it issues, plog token get's included: for those, plog token get -f json shows the scopes and expiry.",
+      tries: ["plog token get dev -f json"],
+    });
+  }
+  if (!input.trim().includes(".")) {
+    throw new UsageError({
+      message: `not a JWT: ${result.problem}.`,
+      why: "It looks like an opaque token: only the tenant can say what it holds.",
+    });
+  }
   throw new UsageError({
     message: `not a JWT: ${result.problem}.`,
-    why: opaque
-      ? "It looks like an opaque token: only the tenant can say what it holds."
-      : `${command} reads a JWT (header.claims.signature), such as one from plog token get.`,
-    tries: [`plog token get dev | ${command} -`],
+    why: `${command} reads a JWT (header.claims.signature), such as an ID token. A token cut short when copied fails this way.`,
+    tries: [`${command} - < ./token.txt`],
   });
 }
 

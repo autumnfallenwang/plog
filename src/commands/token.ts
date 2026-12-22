@@ -67,6 +67,7 @@ const get: CommandSpec = {
   notes: [
     "The token is a credential: pass it straight to the next command; don't paste it into logs or chats.",
     "A scope the service account lacks is refused or left out by the tenant; -f json shows what was granted, and a warning on stderr names any scope left out.",
+    "The tenant may encrypt the token (a JWE), and then plog token decode can't read it: -f json gives its scopes and expiry instead.",
   ],
   seeAlso: ["plog token decode", "plog conn validate", "plog help config"],
   run: runGet,
@@ -90,8 +91,8 @@ const decode: CommandSpec = {
   examples: [
     { comment: "Read a token's header and claims", cmd: "plog token decode <jwt>" },
     {
-      comment: "Decode a fresh token: which scopes, which subject",
-      cmd: 'plog token decode "$(plog token get dev)"',
+      comment: "A token copied from an Authorization header",
+      cmd: 'plog token decode "Bearer <jwt>"',
     },
     {
       comment: "Read the token from a file or a pipe (- is stdin)",
@@ -104,10 +105,11 @@ const decode: CommandSpec = {
   exitCodes: [
     [ExitCode.Done, "decoded"],
     [ExitCode.Failure, "other failure"],
-    [ExitCode.Usage, "usage: not a JWT"],
+    [ExitCode.Usage, "usage: not a JWT (an encrypted or opaque token, or one cut short)"],
   ],
   notes: [
     "The signature isn't checked: this reads a token, it doesn't prove it's genuine.",
+    "An encrypted token (a JWE: five parts) can't be decoded: only its issuer can read it. A tenant may encrypt the access tokens it issues, plog token get's included; for those, plog token get -f json shows the scopes and expiry.",
     "Claims can hold personal data (a user's id or name): don't paste the output into chats or tickets.",
   ],
   seeAlso: ["plog token validate", "plog token get"],
@@ -123,14 +125,17 @@ const validate: CommandSpec = {
   args: [
     {
       name: "token",
-      description: "The JWT to check, or - to read it from stdin.",
+      description: 'The JWT to check ("Bearer <jwt>" works too), or - to read it from stdin.',
       required: true,
     },
   ],
   options: [],
   examples: [
     { comment: "Is this token well formed and unexpired?", cmd: "plog token validate <jwt>" },
-    { comment: "Check a fresh token", cmd: 'plog token validate "$(plog token get dev)"' },
+    {
+      comment: "A token copied from an Authorization header",
+      cmd: 'plog token validate "Bearer <jwt>"',
+    },
     {
       comment: "Check a saved token before reusing it (- reads stdin)",
       cmd: "plog token validate - < ./token.txt",
@@ -143,9 +148,12 @@ const validate: CommandSpec = {
   exitCodes: [
     [ExitCode.Done, 'checked: read "valid" (an expired token also exits 0)'],
     [ExitCode.Failure, "other failure"],
-    [ExitCode.Usage, "usage: not a JWT"],
+    [ExitCode.Usage, "usage: not a JWT (an encrypted or opaque token, or one cut short)"],
   ],
-  notes: ["The signature isn't checked; expiry uses this machine's clock."],
+  notes: [
+    "The signature isn't checked; expiry uses this machine's clock.",
+    "An encrypted token (a JWE) can't be checked here: for one from plog token get, -f json gives its expiry.",
+  ],
   seeAlso: ["plog token decode", "plog token get"],
   run: runValidateToken,
 };

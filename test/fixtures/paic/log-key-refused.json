@@ -1,1 +1,1 @@
-{ "code": 401, "reason": "Unauthorized", "message": "Access Denied" }
+{ "code": 401, "reason": "Unauthorized" }

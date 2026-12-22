@@ -32,7 +32,8 @@ export function platformOf(p: StoredProfile): string {
   return p.platform.replace(/\/+$/, "");
 }
 
-function reAdd(name: string, p: StoredProfile, extra: string): string {
+/** The conn add command that recreates profile p, with `extra` options at the end. */
+export function reAdd(name: string, p: StoredProfile, extra: string): string {
   const key = p.log_api_key ? ` --log-api-key ${p.log_api_key} --log-api-secret <secret>` : "";
   const sa = p.sa_id ? ` --sa-id ${p.sa_id} --sa-jwk-file ./sa-key.json` : "";
   return `plog conn add ${name} --platform ${platformOf(p)}${key}${sa}${extra}`;

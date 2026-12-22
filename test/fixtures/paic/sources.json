@@ -1,4 +1,6 @@
 {
+  "pagedResultsCookie": null,
+  "remainingPagedResults": 0,
   "result": [
     "am-access",
     "am-activity",
@@ -14,11 +16,15 @@
     "idm-core",
     "idm-everything",
     "idm-recon",
-    "idm-sync"
+    "idm-sync",
+    "iga-api",
+    "jas",
+    "ws-activity",
+    "ws-config",
+    "ws-core",
+    "ws-everything"
   ],
-  "resultCount": 15,
-  "pagedResultsCookie": null,
-  "totalPagedResultsPolicy": "NONE",
-  "totalPagedResults": -1,
-  "remainingPagedResults": -1
+  "resultCount": 21,
+  "totalPagedResults": 1,
+  "totalPagedResultsPolicy": "NONE"
 }

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { allCommands } from "../../src/commands/index";
 import {
-  accessToken,
   fakeTenant,
   LOG_KEY_ID,
   LOG_SECRET,
   PLATFORM,
   SA_ID,
   SA_JWK,
+  signedToken,
   TOKEN_ENDPOINT,
 } from "../fixtures/tenant";
 import { useHarness } from "./harness";
@@ -19,7 +19,7 @@ const h = useHarness();
  * Each entry: argv, and whether stdout is allowed to carry an access token (token get only).
  */
 function scenario(keyFile: string): Array<[string[], boolean]> {
-  const token = accessToken({ sub: SA_ID, exp: 2000000000 });
+  const token = signedToken({ sub: SA_ID, exp: 2000000000 });
   return [
     [
       [
@@ -85,6 +85,11 @@ describe("safety (ADR 0003, design principle 2)", () => {
       if (assertion) expect(r.out + r.err).not.toContain(assertion.slice(0, 40));
       if (!tokenOnStdout) expect(r.out).not.toMatch(/"access_token"/);
       expect(r.err).not.toMatch(/eyJ[\w-]{10,}\.eyJ/);
+      for (const t of tenant.issued) {
+        expect(r.err, `${argv.join(" ")} printed a token on stderr`).not.toContain(t.slice(-40));
+        if (!tokenOnStdout) expect(r.out).not.toContain(t.slice(-40));
+      }
     }
+    expect(tenant.issued.length).toBeGreaterThan(0);
   });
 });

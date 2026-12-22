@@ -41,6 +41,8 @@ NOTES
     chats.
   - A scope the service account lacks is refused or left out by the tenant; -f json shows what was
     granted, and a warning on stderr names any scope left out.
+  - The tenant may encrypt the token (a JWE), and then plog token decode can't read it: -f json
+    gives its scopes and expiry instead.
 
 SEE ALSO
   plog token decode, plog conn validate, plog help config

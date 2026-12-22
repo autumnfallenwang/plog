@@ -12,7 +12,10 @@ export interface DecodedJwt {
   claims: Record<string, unknown>;
 }
 
-export type DecodeResult = { ok: true; jwt: DecodedJwt } | { ok: false; problem: string };
+export type DecodeResult =
+  | { ok: true; jwt: DecodedJwt }
+  /** encrypted: a JWE, whose claims only the issuer can read. */
+  | { ok: false; problem: string; encrypted?: boolean };
 
 function base64urlJson(part: string): Record<string, unknown> | undefined {
   if (!/^[A-Za-z0-9_-]*$/.test(part)) return undefined;
@@ -29,6 +32,7 @@ export function decodeJwt(input: string): DecodeResult {
       ok: false,
       problem:
         "it's an encrypted token (JWE, five parts): its claims can't be read without the key",
+      encrypted: true,
     };
   }
   if (parts.length !== 3) {

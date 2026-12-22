@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  accessToken,
   fakeTenant,
   LOG_KEY_ID,
   LOG_SECRET,
   PLATFORM,
   SA_ID,
   SA_JWK,
+  signedToken,
 } from "../fixtures/tenant";
 import { TEST_NOW } from "../helpers";
 import { useHarness } from "./harness";
@@ -38,7 +38,7 @@ describe("token get", () => {
     const r = await h.plog(["token", "get", "dev"]);
     expect(r.code).toBe(0);
     expect(r.err).toBe("");
-    expect(r.out).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+\n$/);
+    expect(r.out).toBe(`${r.tenant.issued[0]}\n`);
     expect(r.tenant.requests).toHaveLength(1);
     expect(r.tenant.requests[0]).toMatchObject({
       method: "POST",
@@ -50,14 +50,14 @@ describe("token get", () => {
   it("prints a header value with -f bearer", async () => {
     await addDev();
     const r = await h.plog(["token", "get", "dev", "-f", "bearer"]);
-    expect(r.out).toMatch(/^Bearer [\w-]+\.[\w-]+\.[\w-]+\n$/);
+    expect(r.out).toBe(`Bearer ${r.tenant.issued[0]}\n`);
   });
 
   it("shows the granted scopes and the expiry with -f json", async () => {
     await addDev();
     const r = await h.plog(["token", "get", "dev", "-f", "json"]);
     expect(r.json).toEqual({
-      access_token: expect.stringMatching(/^[\w-]+\.[\w-]+\.[\w-]+$/),
+      access_token: r.tenant.issued[0],
       token_type: "Bearer",
       scope: "fr:am:* fr:idm:*",
       missing_scopes: [],
@@ -170,7 +170,7 @@ describe("token get", () => {
 });
 
 describe("token decode", () => {
-  const token = accessToken({ sub: SA_ID, scope: ["fr:am:*"], iat: NOW, exp: NOW + 899 });
+  const token = signedToken({ sub: SA_ID, scope: ["fr:am:*"], iat: NOW, exp: NOW + 899 });
 
   it("prints header, claims and the times in UTC", async () => {
     const r = await h.plog(["token", "decode", token]);
@@ -196,33 +196,53 @@ describe("token decode", () => {
     expect(r.json.claims.sub).toBe(SA_ID);
   });
 
-  it("decodes a fresh token from token get", async () => {
+  // The live tenant's service-account tokens are encrypted (M3 live check): decode says so and
+  // points at -f json, never at the pipe that just failed.
+  it("explains that token get's encrypted token can't be decoded", async () => {
     await addDev();
     const got = await h.plog(["token", "get", "dev"]);
-    const r = await h.plog(["token", "decode", got.out.trim()]);
-    expect(r.json.claims).toMatchObject({ sub: SA_ID, scope: ["fr:am:*", "fr:idm:*"] });
+    expect(got.out.trim().split(".")).toHaveLength(5);
+    for (const command of ["decode", "validate"]) {
+      const r = await h.plog(["token", command, "-"], {
+        io: { readStdin: async () => got.out },
+      });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/not a JWT: it's an encrypted token \(JWE, five parts\)/);
+      expect(r.err).toMatch(
+        /plog token get's included[\s\S]*try: {2}plog token get dev -f json\n$/,
+      );
+      expect(r.err).not.toContain(got.out.trim().slice(0, 40));
+    }
   });
 
   it.each([
     [
       "an opaque token",
       "abc123",
-      /a JWT has three parts separated by dots; this has 1[\s\S]*opaque/,
+      /a JWT has three parts separated by dots; this has 1\.\n {2}It looks like an opaque token[^\n]*\n$/,
     ],
-    ["two parts", "a.b", /this has 2/],
-    ["a JWE", "a.b.c.d.e", /encrypted token \(JWE/],
-    ["a header that isn't JSON", "bm90IGpzb24.e30.x", /first part isn't base64url-encoded JSON/],
+    [
+      "two parts",
+      "a.b",
+      /this has 2[\s\S]*cut short[\s\S]*try: {2}plog token decode - < \.\/token\.txt/,
+    ],
+    ["a JWE", "a.b.c.d.e", /encrypted token \(JWE[\s\S]*try: {2}plog token get dev -f json/],
+    [
+      "a header that isn't JSON",
+      "bm90IGpzb24.e30.x",
+      /first part isn't base64url-encoded JSON[\s\S]*try: {2}plog token decode - < \.\/token\.txt/,
+    ],
   ])("refuses %s (exit 2)", async (_, input, message) => {
     const r = await h.plog(["token", "decode", input]);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(message);
-    expect(r.err).toMatch(/try: {2}plog token get dev \| plog token decode -/);
+    expect(r.err).not.toMatch(/plog token get dev \| /);
   });
 });
 
 describe("token validate", () => {
   it("passes a fresh token", async () => {
-    const t = accessToken({ sub: SA_ID, iat: NOW, exp: NOW + 899 });
+    const t = signedToken({ sub: SA_ID, iat: NOW, exp: NOW + 899 });
     const r = await h.plog(["token", "validate", t]);
     expect(r.code).toBe(0);
     expect(r.json).toEqual({
@@ -235,7 +255,7 @@ describe("token validate", () => {
   });
 
   it("reports an expired token and still exits 0", async () => {
-    const t = accessToken({ sub: SA_ID, exp: NOW - 3 * 3600 });
+    const t = signedToken({ sub: SA_ID, exp: NOW - 3 * 3600 });
     const r = await h.plog(["token", "validate", t]);
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({

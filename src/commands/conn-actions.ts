@@ -14,7 +14,7 @@ import {
   serviceAccountOf,
   writeProfiles,
 } from "../core/config";
-import { loadJwk, platformOf, type ServiceAccount } from "../core/credentials";
+import { loadJwk, platformOf, reAdd, type ServiceAccount } from "../core/credentials";
 import { ApiError, AuthError, ExitCode, PlogError, UsageError } from "../core/exit";
 import { type JwkInput, readConnFile, readTextFile } from "../core/fromfile";
 import { type Io, printJson, warn } from "../core/io";
@@ -88,6 +88,32 @@ async function checkServiceAccount(
 }
 
 /** The error to exit with when several checks failed: usage before auth before API. */
+/**
+ * conn validate's error for a refused credential. The shared one ends in "try: plog conn validate
+ * <name>", the command just run; this one says where the secret came from and how to swap it.
+ */
+function refusedHere(
+  r: Checked,
+  name: string,
+  p: StoredProfile,
+  what: string,
+  from: string | undefined,
+  retry: string,
+): Checked {
+  const circular = `plog conn validate ${name}`;
+  if (!r.error?.tries.includes(circular)) return r;
+  const fromFile = from === "file";
+  const came = `${what} came from ${fromFile ? `profile ${name}` : from}.`;
+  const tries = [...r.error.tries.filter((t) => t !== circular), retry];
+  if (fromFile) tries.push(`plog conn delete ${name} --force`, reAdd(name, p, ""));
+  const error = new PlogError(r.error.exitCode, {
+    message: r.error.message,
+    why: r.error.why ? `${r.error.why} ${came}` : came,
+    tries,
+  });
+  return { ...r, error };
+}
+
 function worst(results: ReadonlyArray<Checked | undefined>): PlogError | undefined {
   const errors = results.flatMap((r) => (r?.error ? [r.error] : []));
   return errors.sort((a, b) => a.exitCode - b.exitCode)[0];
@@ -450,7 +476,14 @@ export async function runValidate(ctx: RunContext): Promise<ExitCode> {
               tries: [`${lk.secret.variable}=<secret> plog conn validate ${name}`],
             }),
           )
-        : await checkLogKey(io, name, platform, { id: lk.id, secret: lk.secret.value }, verbose);
+        : refusedHere(
+            await checkLogKey(io, name, platform, { id: lk.id, secret: lk.secret.value }, verbose),
+            name,
+            p,
+            "The secret",
+            lk.secret.from,
+            `${lk.secret.variable}=<secret> plog conn validate ${name}`,
+          );
     if (logResult.sources) writeSourceCache(io, home, name, logResult.sources, verbose);
   }
   let saResult: Checked | undefined;
@@ -470,7 +503,14 @@ export async function runValidate(ctx: RunContext): Promise<ExitCode> {
           value,
           origin: from === "file" ? `profile ${name}` : variable,
         });
-        saResult = await checkServiceAccount(io, name, platform, { id: sa.id, jwk }, verbose);
+        saResult = refusedHere(
+          await checkServiceAccount(io, name, platform, { id: sa.id, jwk }, verbose),
+          name,
+          p,
+          "The key",
+          from,
+          `${variable}="$(cat ./sa-key.json)" plog conn validate ${name}`,
+        );
       } catch (e) {
         saResult = asCheck(e);
       }

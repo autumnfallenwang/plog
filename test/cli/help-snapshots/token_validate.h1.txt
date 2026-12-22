@@ -5,7 +5,7 @@ USAGE
   plog token validate <token>
 
 ARGUMENTS
-  <token>  The JWT to check, or - to read it from stdin. [required]
+  <token>  The JWT to check ("Bearer <jwt>" works too), or - to read it from stdin. [required]
 
 OPTIONS
   none besides the shared ones (see -hh)
@@ -13,8 +13,8 @@ OPTIONS
 EXAMPLES
   # Is this token well formed and unexpired?
   plog token validate <jwt>
-  # Check a fresh token
-  plog token validate "$(plog token get dev)"
+  # A token copied from an Authorization header
+  plog token validate "Bearer <jwt>"
   # Check a saved token before reusing it (- reads stdin)
   plog token validate - < ./token.txt
 
@@ -25,10 +25,12 @@ OUTPUT
 EXIT CODES
   0  checked: read "valid" (an expired token also exits 0)
   1  other failure
-  2  usage: not a JWT
+  2  usage: not a JWT (an encrypted or opaque token, or one cut short)
 
 NOTES
   - The signature isn't checked; expiry uses this machine's clock.
+  - An encrypted token (a JWE) can't be checked here: for one from plog token get, -f json gives its
+    expiry.
 
 SEE ALSO
   plog token decode, plog token get

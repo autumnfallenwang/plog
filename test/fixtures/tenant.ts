@@ -1,4 +1,4 @@
-import { generateKeyPairSync, type KeyObject, verify } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, randomBytes, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TEST_NOW } from "../helpers";
@@ -65,6 +65,8 @@ export interface TenantOptions {
 export interface FakeTenant {
   fetch: typeof globalThis.fetch;
   requests: Recorded[];
+  /** Every access token handed out, so tests can check none leaks where it shouldn't. */
+  issued: string[];
 }
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -78,10 +80,30 @@ function b64json(part: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
 }
 
-/** A JWT the tenant hands out. Its signature is a stand-in: nothing in plog verifies it. */
-export function accessToken(claims: Record<string, unknown>): string {
-  const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  return `${enc({ typ: "JWT", alg: "RS256", kid: "tenant-key" })}.${enc(claims)}.c2lnbmF0dXJl`;
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+
+/**
+ * A signed JWT, such as an ID token or another client's access token: what token decode and
+ * token validate read. Its signature is a stand-in: nothing in plog verifies it.
+ */
+export function signedToken(claims: Record<string, unknown>): string {
+  return `${b64({ typ: "JWT", alg: "RS256", kid: "tenant-key" })}.${b64(claims)}.c2lnbmF0dXJl`;
+}
+
+/**
+ * An access token as the tenant hands one to a service account: encrypted (a JWE, five parts,
+ * about 1,240 characters), as the live check found. The header values are made up; only the
+ * shape and size were recorded.
+ */
+export function encryptedToken(): string {
+  const part = (n: number) => randomBytes(n).toString("base64url");
+  return [
+    b64({ typ: "JWT", alg: "RSA-OAEP-256", enc: "A128CBC-HS256" }),
+    part(256),
+    part(16),
+    part(580),
+    part(16),
+  ].join(".");
 }
 
 /** Checks the assertion as AM does: signature by the account's key, iss/sub/aud, a short exp. */
@@ -105,6 +127,7 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
   const allowed = new Set(options.allowedScopes ?? ["fr:am:*", "fr:idm:*"]);
   const failures = (options.failures ?? []).map((f) => ({ ...f, left: f.times ?? 1 }));
   const requests: Recorded[] = [];
+  const issued: string[] = [];
   const now = Date.parse(TEST_NOW) / 1000;
 
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -156,20 +179,15 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
       if (extra.length && options.extraScopes !== "drop") {
         return json(400, {
           ...fixture("token-invalid-scope.json"),
-          error_description: `Unknown/invalid scope(s): [${extra.join(", ")}]`,
+          error_description: `Unsupported scope for service account: ${extra.join(" ")}`,
         });
       }
       const granted = asked.filter((s) => allowed.has(s));
+      const token = encryptedToken();
+      issued.push(token);
       const body: Record<string, unknown> = {
         ...fixture("token-granted.json"),
-        access_token: accessToken({
-          sub: SA_ID,
-          iss: `${PLATFORM}:443/am/oauth2`,
-          aud: "service-account",
-          scope: granted,
-          iat: now,
-          exp: now + 899,
-        }),
+        access_token: token,
         scope: granted.join(" "),
       };
       if (options.omitScope) delete body.scope;
@@ -177,5 +195,5 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
     }
     return json(404, { code: 404, reason: "Not Found" });
   };
-  return { fetch: fetch as typeof globalThis.fetch, requests };
+  return { fetch: fetch as typeof globalThis.fetch, requests, issued };
 }

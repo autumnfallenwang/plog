@@ -66,13 +66,13 @@ Help topics are written in the milestone that builds what they describe: `config
 
 ### M3: conn and token ✅
 
-Profiles in plog's home folder and environment-variable secrets ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)), `--from-file` with pctl's YAML keys, `conn add` validation (log key → sources list; service account → token), `token get --scopes`, `decode`, `validate`; the `config` help topic. Tests against a fake tenant that answers in the documented response shapes; the M4 live check records the real ones.
+Profiles in plog's home folder and environment-variable secrets ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)), `--from-file` with pctl's YAML keys, `conn add` validation (log key → sources list; service account → token), `token get --scopes`, `decode`, `validate`; the `config` help topic. Tests against a fake tenant that answers in the response shapes a live tenant gave.
 
-Built and tested locally on Node 22.12 and 26 (no CI run); not yet tried against a live tenant ([progress](progress.md#2026-12-21)).
+Built and tested locally on Node 22.12 and 26 (no CI run), and tried against a live sandbox tenant: every `conn` command, `token get`, a refused scope and a refused log key ([progress](progress.md#2026-12-21)).
 
 ### M4: search ⬜
 
-First a live check against a dev tenant that answers Q6–Q8 and records the first fixtures, starting with `conn add`, `conn validate` and `token get` (M3's source list and token grant, a refused key). Then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
+First a live check against a dev tenant that answers Q6–Q8 and records the search fixtures (M3's live check already covered the source list, the token grant and the refusals). Then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
 
 ### M5: tail ⬜
 
