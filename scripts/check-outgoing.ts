@@ -242,7 +242,14 @@ export function run(argv: readonly string[], stdin = ""): number {
   }));
   let commits = 0;
   for (const r of ranges(argv, stdin)) {
-    commits += Number(git(["rev-list", "--count", ...r]).trim());
+    try {
+      commits += Number(git(["rev-list", "--count", ...r]).trim());
+    } catch {
+      console.error(
+        `check-outgoing: git doesn't know the range ${r.join(" ")}, so nothing was checked.`,
+      );
+      return 2;
+    }
     problems.push(
       ...scanLog(git(["log", "-p", "--no-color", "--no-ext-diff", "--format=fuller", ...r]), rules),
     );

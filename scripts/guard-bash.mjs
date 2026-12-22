@@ -11,7 +11,11 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** The plog checkout this guard belongs to: the checker and tsx live there. */
+const PLOG = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
 const command = String(input.tool_input?.command ?? "");
@@ -55,15 +59,12 @@ function sensitiveCheck(args = []) {
   try {
     root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" }).trim();
   } catch {
-    // not in a checkout: run from cwd and let it fail loudly
+    // not in a checkout: run from cwd and let the checker say so
   }
   const r = spawnSync(
-    join(root, "node_modules/.bin/tsx"),
-    [join(root, "scripts/check-outgoing.ts"), ...args],
-    {
-      cwd: root,
-      encoding: "utf8",
-    },
+    join(PLOG, "node_modules/.bin/tsx"),
+    [join(PLOG, "scripts/check-outgoing.ts"), ...args],
+    { cwd: root, encoding: "utf8" },
   );
   if (r.error)
     return {
@@ -88,12 +89,24 @@ if (committing && (on === "main" || on === "master")) {
   );
 }
 if (pushing || prMerge || (merging && (on === "main" || on === "master"))) {
-  const target = merging
-    ? parts
-        .find((p) => /^git\b.*\bmerge\b/.test(p))
-        ?.split(/\s+/)
-        .pop()
-    : undefined;
+  // What `git merge` would bring in: its last argument that is neither an option nor a
+  // redirection (`2>&1`, `>file`), if git knows it.
+  const words = (parts.find((p) => /^git\b.*\bmerge\b/.test(p)) ?? "")
+    .split(/\s+/)
+    .filter((w) => w && !w.startsWith("-") && !/^\d*[<>]/.test(w));
+  const ref = merging ? words.slice(words.indexOf("merge") + 1).pop() : undefined;
+  let target;
+  if (ref) {
+    try {
+      execFileSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+        cwd,
+        stdio: "ignore",
+      });
+      target = ref;
+    } catch {
+      target = undefined;
+    }
+  }
   const check = sensitiveCheck(merging && target ? [`HEAD..${target}`] : []);
   if (!check.ok) {
     answer(
