@@ -11,7 +11,12 @@ import type { LogEvent } from "./logapi";
 
 const CHUNK = 1 << 20;
 
-/** The files --in names. noise.jsonl holds what --split-noise set aside, so it is left out. */
+/**
+ * The files --in names. In a folder, some hold what isn't part of the run's own events: what
+ * --split-noise set aside, and what was read only to compare with. Those are left out.
+ */
+const ASIDE = /(^|\.)noise\.jsonl$|^baseline\.jsonl$|-before\.jsonl$/;
+
 export function savedFiles(
   path: string,
   shown: string,
@@ -22,7 +27,7 @@ export function savedFiles(
   try {
     files = statSync(path).isDirectory()
       ? readdirSync(path)
-          .filter((f) => f.endsWith(".jsonl") && !/(^|\.)noise\.jsonl$/.test(f))
+          .filter((f) => f.endsWith(".jsonl") && !ASIDE.test(f))
           .sort()
           .map((f) => join(path, f))
       : [path];
@@ -86,6 +91,37 @@ export function* savedEvents(
       if (parsed.ok && isPlainObject(parsed.value) && "payload" in parsed.value) {
         yield { event: parsed.value as LogEvent, line };
       } else if (ended) stats.bad++;
+    }
+  }
+}
+
+/** Reads a file another run is still writing: each call gives the events added since the last. */
+export class Follower {
+  private at = 0;
+  private rest: Buffer = Buffer.alloc(0);
+  constructor(private readonly file: string) {}
+
+  read(onEvent: (event: LogEvent, line: string) => void): void {
+    const fd = openSync(this.file, "r");
+    try {
+      const buf = Buffer.allocUnsafe(CHUNK);
+      for (;;) {
+        const n = readSync(fd, buf, 0, CHUNK, this.at);
+        if (n === 0) return;
+        this.at += n;
+        let data = Buffer.concat([this.rest, buf.subarray(0, n)]);
+        for (let nl = data.indexOf(10); nl !== -1; nl = data.indexOf(10)) {
+          const line = data.toString("utf8", 0, nl);
+          data = data.subarray(nl + 1);
+          const parsed = parseJsonQuietly(line);
+          if (parsed.ok && isPlainObject(parsed.value) && "payload" in parsed.value) {
+            onEvent(parsed.value as LogEvent, line);
+          }
+        }
+        this.rest = data;
+      }
+    } finally {
+      closeSync(fd);
     }
   }
 }

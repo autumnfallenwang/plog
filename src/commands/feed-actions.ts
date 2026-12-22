@@ -19,6 +19,7 @@ import type { RequestStats } from "../core/http";
 import { printJson } from "../core/io";
 import { isPlainObject, parseJsonQuietly } from "../core/json";
 import { checkSources, type LogApiTarget, readLogs } from "../core/logapi";
+import { timeOfMark } from "../core/marks";
 import {
   DAY_MS,
   MINUTE_MS,
@@ -247,7 +248,11 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
   let cursor: number;
   if (saved) cursor = Date.parse(saved.cursor);
   else if (o.from !== undefined) {
-    cursor = parseTime(o.from, "--from", (v) => `${base} --from ${v}`).getTime();
+    cursor = parseTime(
+      timeOfMark(io, o.from, "--from") as string,
+      "--from",
+      (v) => `${base} --from ${v}`,
+    ).getTime();
     const edge = started.getTime() - RETENTION_MS;
     if (cursor < edge) {
       io.err(

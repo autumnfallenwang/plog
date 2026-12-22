@@ -25,6 +25,13 @@ The tail endpoint answers "what's new since this cookie", and the cookie follows
 
 Patterns: tails the server pushes don't lose late events, they re-order them in a short buffer; tails that poll by event time lose them, and tools that need completeness stay behind now (60 s to 5 min), overlap a look-back window and de-duplicate, or poll by ingestion time; good tools report what they dropped. PAIC's API exposes no ingestion time, so for plog the proven fix is the overlap: search the span again after the lag and add what's missing.
 
+## Measured again for M9 (2026-12-22)
+
+- Tail runs behind: events came 20–25 s after they happened, 39 s at most, in 4 minutes on three tenants (896 events of the sources that log little). So a tail that stops has not seen its last half minute: in a busy 30 s, 3,933 of 7,380 stored events, none of them skipped.
+- Skipping still happens: in 5 s in the middle of an unfiltered 70 s tail on the sandbox, 329 of 1,204 events never came; in the same 5 s test on dev, none was missing.
+- A filter helps: over the same 70 s the tail that asked only for what matters lost fewer of those events than the unfiltered one.
+- Tail and search return an event as the same bytes, so `--backfill` compares lines.
+
 ## Decision (2026-12-21)
 
-Accepted for v0.1: tail stays a live view, and its help and the design say a complete record is a search of the same span once the lag has passed; M6's skill teaches agents that rule. `--backfill` (re-search the tailed span after the lag, add the missing events, count them) stays in the later features with this measurement as its evidence. Its cost on busy unfiltered sources is the reason to wait: idm-core logs about 18,000 events a minute, 18 pages of the shared 60 requests a minute.
+Accepted for v0.1: tail stays a live view, and its help and the design say a complete record is a search of the same span once the lag has passed; M6's skill teaches agents that rule. `--backfill` (re-search the tailed span after the lag, add the missing events, count them) stays in the later features with this measurement as its evidence (built in M9 for `tail` and `watch`, [ADR 0025](../adr/0025-watch-and-incident.md)). Its cost on busy unfiltered sources is the reason to wait: idm-core logs about 18,000 events a minute, 18 pages of the shared 60 requests a minute.

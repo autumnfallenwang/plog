@@ -1,0 +1,89 @@
+plog watch: follow a tenant live: a line per new error, change, restart, login failure
+Needs: log API key (nothing with --in)
+
+USAGE
+  plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>]
+    [-q <filter>] [--level <name>] [--every <dur>] [--backfill]
+
+DESCRIPTION
+  For watching a test, a deployment or a restart without reading its log lines. Asks the tenant only
+  for what it reports, prints a line when something happens, and with --until ends as soon as a
+  condition is met. The events themselves go to a file.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key; leave it out with --in.
+
+OPTIONS
+      --until <condition>  End with exit 0 once this is met: "restart ready", "no SUCCESSFUL for
+                           10m", "FAILED>5/1m", "errors>0", 'text "Connection refused"'; join
+                           several with or (see NOTES). [default: none: until --duration or Ctrl-C]
+      --duration <dur>     Stop after this long: 10m, 2h. With --until, exit 1 if it wasn't met by
+                           then. [default: until Ctrl-C]
+      --in <path>          Watch a file instead of a tenant, without a request: one that a running
+                           tail or watch still writes is followed; a finished one is played through
+                           by its own times.
+  -c, --source <list>      Log sources, comma-separated (see: plog help sources). [default:
+                           am-authentication, am-core, am-config, idm-core, idm-access, idm-config,
+                           environment-access]
+  -q, --query <filter>     A _queryFilter to use instead of watch's own; every event it lets through
+                           is then grouped into patterns (see: plog help filters). [default: what
+                           watch reports (see NOTES)] [filtered on the tenant]
+      --level <name>       Messages of this level and worse count, and give a NEW line for each new
+                           pattern. all asks the tenant for every event. Values: error | warn | info
+                           | debug | all. [default: error] [filtered on the tenant]
+      --every <dur>        How often to print a SUM line of what was counted; none when it was
+                           nothing. [default: 1m]
+      --baseline <span>    Read this much time before the start, so that NEW leaves out what was
+                           already going on. [default: 1h]
+      --no-baseline        Don't: every pattern is new the first time it is seen.
+      --backfill           When it ends, wait until late events have arrived (3 minutes), search the
+                           same span once more, write what tail missed to late.jsonl and count it
+                           in.
+  -o, --out <dir>          Folder for events.jsonl, watch.txt and watch.json. [default:
+                           ./plog-out/<conn>-watch-<UTC time>/]
+      --no-mask            Print values as they are. By default emails, tokens and credentials are
+                           masked in the lines; events.jsonl always holds the original events.
+
+EXAMPLES
+  # Wait for a restart to finish, then go on (exit 1 after 30 minutes without it)
+  plog watch dev --until "restart ready" --duration 30m
+  # Watch a test, and stop early when nobody can log in any more
+  plog watch dev --duration 1h --until "no SUCCESSFUL for 10m or FAILED>20/1m"
+  # Read what another plog tail is recording, without polling the tenant again
+  plog watch --in live.jsonl
+
+OUTPUT
+  stdout:  one line per thing that happened, as it happens: <UTC time> <KIND> <text>. The JSON
+           summary goes to stderr when it ends
+  files:   <out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, the lines;
+           watch.json, the summary; late.jsonl with --backfill
+
+EXIT CODES
+  0  the condition was met; without --until, stopped by --duration or Ctrl-C
+  1  --until wasn't met; or another failure, such as a file it can't write
+  2  usage: bad options, a condition plog doesn't know, unknown profile or source, no such file
+  3  the tenant refused the log key
+  4  gave up after repeated API errors (events so far are in the file)
+
+NOTES
+  - KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before; CHANGE a
+    config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for
+    10 minutes while others fail, and when it works again; GAP events may be missing; LATE what
+    --backfill added; UNTIL or END the last line.
+  - CONDITIONS: restart ready (the first IDM and the first AM instance are up, after the last
+    request to restart if one is seen); no <what> for <time>; <what>><n> or >=<n>, with /<time>
+    for a rate; text "<words>" (in a message or an exception, any case). <what> is SUCCESSFUL or
+    FAILED (logins), errors, warnings, new, 5xx (IDM's answers) or changes.
+  - Unless -q or --level all, the tenant is asked only for: messages of --level and worse, completed
+    journeys, IDM 5xx answers, config changes, environment writes and restarts. events.jsonl holds
+    those, not every event: plog tail records everything.
+  - Events arrive 20–40 s after they happen, so no <what> for <time> is judged a minute late.
+  - A journey saved without a difference gets no CHANGE line. AM records journey saves as dsameuser;
+    plog changes finds the person.
+  - It polls every 5 s, 12 of the 60 requests a minute every reader shares. If another plog tail or
+    watch runs on the same profile, a warning names its file.
+
+SEE ALSO
+  plog tail, plog mark, plog incident, plog changes, plog help rate-limits
+
+More: plog watch -hh (shared options), -hhh (everything), --help --json

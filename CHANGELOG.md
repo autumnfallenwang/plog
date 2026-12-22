@@ -9,6 +9,7 @@ All notable changes are listed here, one section per release. Versions follow [s
 - `feed` and `ship` (M6): a complete, resumable stream of the original events for log engines, a lag behind live, with a state file, rotation and a request cap; tested shipper configs for Filebeat, Grafana Alloy and the OpenTelemetry Collector into Elasticsearch and Loki; the `shipping` help topic.
 - `stats` and `patterns` (M7): counts by time and fields with anomalies, and messages reduced to patterns with a baseline; on a tenant's window or a saved file (`--in`); the `presets` help topic and `presets.yaml`.
 - `trace` and `changes` (M8): one transaction across AM and IDM as a timeline; config, ESV and restart changes in a window with who, diffs and flags; both on a tenant's window or a saved file.
+- `watch`, `mark` and `incident` (M9): a line for each new error, change, restart or login failure, `--until` a condition is met, and following another run's file; names for moments that `--from` and `--to` take (`mark:<label>`); one report of an outage with what changed before it. `--backfill` on `tail` and `watch` adds the events tail didn't bring.
 - Short pauses instead of a full minute when the shared rate limit runs low; a `text_filter_json` warning when `/payload co` is used on JSON sources, where it never matches.
 - Scaffold (M2): `plog --help`, every v0.1 command's help at three levels and as JSON, `plog help <topic>`, errors that teach. The commands themselves are not built yet.
 - Repository, design and decisions ([docs/progress.md](docs/progress.md)).

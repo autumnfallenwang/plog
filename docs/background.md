@@ -92,16 +92,16 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | `log changes` needs a name, misses `authentication` and ESVs, no diff | `plog changes` over a window, every kind at once, with diffs and full-replace flags ([design](design.md#changes)) | M8 |
 | Logs show ids, not names | `changes --resolve` names scripts and realm users with the optional service account; tenants don't let it read their admins | M8 |
 | Restarts and ESV applies drive outages | `changes` lists each restart, who asked, when IDM and AM came up, and starts nobody asked for | M8 |
-| An investigation took an hour and 20 queries | `incident` | M9 |
-| Live tests: no summary, no "tell me when", several pollers, missed events, no way to follow one request | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line, live transaction follow | M9 |
+| An investigation took an hour and 20 queries | `plog incident`: findings, timeline and a report in one run ([design](design.md#incident)) | M9 |
+| Live tests: no summary, no "tell me when", several pollers, missed events, no way to follow one request | `plog watch` with `--until`, `plog mark`, following a running tail's file, `--backfill` ([design](design.md#watch)); a status line and a live trace wait for a real need | M9 |
 | Results come oldest first | `covered` shows the span fetched; truncation drops the newest, and the summary says so | v0.1 |
-| Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` later | v0.1 / M9 |
+| Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` adds what tail didn't bring | v0.1 / M9 |
 | Tail first call covers 15 s, then re-sends batches | `tail` de-duplication | v0.1 |
 | Large JSON events stored as two text entries | `split_entries` warning when fragments arrive; re-joining later | v0.1 / later |
 | Filter path without `/` → opaque 500; window over 24 h → opaque 400 | filters checked before sending; windows split automatically | v0.1 |
 | Requests time out on the tenant after 60 s | each request times out at 60 s and is retried with backoff | v0.1 (M4) |
 | Large JSON events missed by field filters | `field_filter_split` warning with the `or /payload co` form | v0.1 (M4) |
-| 60 requests a minute shared by every reader | pacing; later one tail per environment | v0.1 / M9 |
+| 60 requests a minute shared by every reader | pacing; a second tail is pointed to the first one's file, and `watch --in` follows it | v0.1 / M9 |
 | New `environment-access`, `iga-api`, `jas`, `ws-*` sources | searchable now (live source list); used by `changes` | v0.1 / M8 |
 | ELK stack heavy and unused by agents | no backend in plog; [shipping.md](shipping.md) | done (docs) |
 | People still want to browse logs | `lnav` documented as the local viewer ([later features](later-features.md#later-when-real-use-needs-them)) | later |

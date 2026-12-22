@@ -12,7 +12,7 @@ export const tail: CommandSpec = {
   description:
     "Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.",
   usage:
-    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--echo [--no-mask]]",
+    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]]",
   needs: "log API key",
   args: [connArg],
   options: [
@@ -41,6 +41,12 @@ export const tail: CommandSpec = {
       flags: "--split-noise",
       description:
         "Move events from the noise list's loggers into noise.jsonl beside the events file (<out>.noise.jsonl). Off by default: every event is kept as returned.",
+      type: "boolean",
+    },
+    {
+      flags: "--backfill",
+      description:
+        "When it stops, wait until late events have arrived (3 minutes), search the same span once more and write what tail missed to <out>.late.jsonl. Costs a request for each 1,000 stored events.",
       type: "boolean",
     },
     {
@@ -92,6 +98,11 @@ export const tail: CommandSpec = {
           "{from, to, why}: spans when polls failed for over a minute, or a poll came back full, so events may be missing",
       },
       {
+        name: "backfill",
+        description:
+          "with --backfill, {events, skipped, stored, file, incomplete}: events tail didn't bring, of all stored in the span. skipped are those it passed over; the others hadn't arrived when it stopped. Otherwise null",
+      },
+      {
         name: "polls, requests, rate_limit_waits",
         description: "tail calls, HTTP requests, pauses for the rate limit",
       },
@@ -113,9 +124,9 @@ export const tail: CommandSpec = {
     "The endpoint re-sends batches; plog drops the duplicates and counts them.",
     "It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits 4.",
     "The first poll returns about the last 15 s, so the file starts a little before the command.",
-    "The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s, around one poll). tail is for watching; for a complete record, search the same span once 3 minutes have passed.",
+    "The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s, around one poll). tail is for watching; for a complete record, add --backfill, or search the same span once 3 minutes have passed.",
   ],
-  seeAlso: ["plog search", "plog help rate-limits", "plog help time"],
+  seeAlso: ["plog search", "plog watch", "plog help rate-limits", "plog help time"],
   pctlNames: {
     "--component": { plog: "--source", why: "plog calls a log source a source (-c is the same)" },
     "-l": {

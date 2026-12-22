@@ -6,6 +6,7 @@ import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
 import { printJson } from "../core/io";
 import { checkSources, type LogApiTarget } from "../core/logapi";
+import { withMarks } from "../core/marks";
 import { loadNoise } from "../core/noise";
 import { clampToRetention, local, resolveWindow, splitWindow, utc } from "../core/time";
 import type { RunContext } from "../help/spec";
@@ -43,7 +44,7 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
   const sources = parseSources(o.source, "plog search", conn);
   const base = `plog search ${conn} -c ${sources.join(",")}`;
   const started = io.now();
-  const window = resolveWindow({ since: o.since, from: o.from, to: o.to }, started, base);
+  const window = resolveWindow(withMarks(io, o), started, base);
   const windowArgs = o.since !== undefined ? `--since ${o.since}` : `--from ${o.from} --to ${o.to}`;
   if (o.query !== undefined) {
     checkQuery(o.query, (fixed) => `${base} ${windowArgs} -q ${word(fixed)}`);

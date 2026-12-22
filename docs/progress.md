@@ -6,6 +6,12 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **M9: `plog watch`, `plog mark`, `plog incident` and `--backfill`** ([ADR 0025](adr/0025-watch-and-incident.md)).
+  - **Live check first** (sandbox, dev, staging; read-only, counts and shapes): the tail endpoint takes a filter, and one for what matters brought 49 events where the unfiltered tail brought 22,516; tail runs 20–40 s behind; tail and search return the same bytes ([research](research/tail-late-events.md)); each tenant had 3 to 5 stretches without a successful login in 29 days, so `incident` had real cases.
+  - **tail's loop is shared** (`src/commands/polling.ts`), so watch has the same de-duplication, retries and gaps. `changes`' reading is shared with `incident` the same way.
+  - **Live, the built commands:** a restart from the staging log played through `watch --until "restart ready"` ends 4 minutes after the request; 4 minutes on dev gave a `SUM` line a minute and no false `NEW`; a second watch followed its file without a request and ended with it; `--backfill` found the 5 events tail hadn't brought. `incident` on three windows with real outages: 4 to 50 s, 13 to 18 requests, 5 to 8 KB; for one it shows a script update 10 minutes before the first failure.
+  - **Found on the way:** on the noisiest tenant one hour holds over 20,000 IDM errors, which used up the cap before the window began; the window is now read on its own, and a finding says up to when. That run takes 2 minutes and 46 requests.
+
 - **M8: `plog trace` and `plog changes`** ([ADR 0024](adr/0024-trace-and-changes.md)), on a tenant's window or a saved file.
   - **Started from pctl's `log changes`** ([map](research/pctl-log-code.md#changes)): its object ids are kept, read the other way round, so nothing has to be named first.
   - **Live check first** (sandbox, dev, staging; read-only, counts and shapes): a login's full id found 145 events, its root 689; a journey save is one transaction of up to 45 events; 80% of the sandbox's AM updates changed nothing; IDM is up 3–5 minutes after a restart request, AM after 4–13. Q4, Q13 and Q14 are answered ([plan](plan.md#open-questions)).

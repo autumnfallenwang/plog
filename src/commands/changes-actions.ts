@@ -5,23 +5,26 @@ import {
   CHANGES_SOURCES,
   type ConfigChange,
   READY,
+  type Restart,
   readChanges,
   restarts,
   sessionPeople,
 } from "../core/changes";
 import type { ExitCode } from "../core/exit";
-import { printCompact } from "../core/io";
+import { type Io, printCompact } from "../core/io";
 import type { LogEvent } from "../core/logapi";
 import { maskText } from "../core/mask";
 import { type Names, resolveNames } from "../core/names";
-import { MINUTE_MS } from "../core/time";
+import { MINUTE_MS, type Window } from "../core/time";
 import type { RunContext } from "../help/spec";
 import { wholeNumber } from "./fetch";
 import {
   finish,
+  type Input,
   type InputOptions,
   inputSummary,
   openInput,
+  type ReadResult,
   readOptions,
   readTogether,
 } from "./input";
@@ -51,26 +54,24 @@ const MAX_SESSIONS = 40;
 const DIFF_LINES = 6;
 const VALUE = 80;
 
-export async function runChanges(ctx: RunContext): Promise<ExitCode> {
-  const { io } = ctx;
-  const o = ctx.opts as ChangesOptions;
-  const conn = ctx.args[0];
-  if (conn === undefined && o.in === undefined) await openInput(ctx, conn, o, EXAMPLE);
-  const top =
-    o.top === undefined ? 20 : wholeNumber(o.top, "--top", "changes", `${EXAMPLE.tenant} --top 50`);
-  const withRestarts = o.restarts !== false;
-  const sources = [...CHANGES_SOURCES, ...(withRestarts ? ["idm-core"] : [])];
-  const asked = readOptions(ctx, conn, o, { sources });
-  const input = await openInput(ctx, conn, o, EXAMPLE);
+export interface FoundChanges {
+  all: ConfigChange[];
+  restarted: Restart[];
+  result: ReadResult;
+  /** The files the events are in. */
+  files: string[];
+}
 
+/** Every config, ESV and restart change of a window; for plog changes and plog incident. */
+export async function findChanges(
+  io: Io,
+  input: Input,
+  asked: { window?: Window; maxEvents?: number },
+  withRestarts: boolean,
+  file = "events.jsonl",
+): Promise<FoundChanges> {
   const { window, maxEvents } = asked;
-  const config = {
-    sources: CHANGES_SOURCES,
-    window,
-    maxEvents,
-    filter: CHANGES_FILTER,
-    file: "events.jsonl",
-  };
+  const config = { sources: CHANGES_SOURCES, window, maxEvents, filter: CHANGES_FILTER, file };
   const ready = {
     sources: ["idm-core"],
     window,
@@ -99,7 +100,22 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
     );
     attribute(nameless, sessionPeople(made));
   }
-  const restarted = restarts(all, starts);
+  return { all, restarted: restarts(all, starts), result, files };
+}
+
+export async function runChanges(ctx: RunContext): Promise<ExitCode> {
+  const { io } = ctx;
+  const o = ctx.opts as ChangesOptions;
+  const conn = ctx.args[0];
+  if (conn === undefined && o.in === undefined) await openInput(ctx, conn, o, EXAMPLE);
+  const top =
+    o.top === undefined ? 20 : wholeNumber(o.top, "--top", "changes", `${EXAMPLE.tenant} --top 50`);
+  const withRestarts = o.restarts !== false;
+  const sources = [...CHANGES_SOURCES, ...(withRestarts ? ["idm-core"] : [])];
+  const asked = readOptions(ctx, conn, o, { sources });
+  const input = await openInput(ctx, conn, o, EXAMPLE);
+
+  const { all, restarted, result, files } = await findChanges(io, input, asked, withRestarts);
 
   let names: Names | undefined;
   if (o.resolve && input.conn !== null && input.profile) {

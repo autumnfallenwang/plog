@@ -34,32 +34,14 @@ Every analysis command also takes `--in <file>`, to analyze a saved file without
 
 `plog trace` and `plog changes`: see [design.md](design.md#trace) and [ADR 0024](adr/0024-trace-and-changes.md).
 
-## Watch and incident (M9)
+## Watch and incident (M9): built
 
-| Need (from real use) | Feature |
-|---|---|
-| Nobody, person or agent, can read ~27,000 lines a minute | `plog watch`: tails to a file, prints a rolling summary every N seconds and one line per **new** error pattern. Works with agent monitors that wake on each printed line. |
-| "Did test step 3 cause this?" | Markers: `plog mark "<label>"` writes a marker into the stream; analysis commands accept `--between-marks a b`. A test fixture can tail during each test and attach the log summary to failures. |
-| "Tell me when the restart finishes / a login fails" | `--until 'pattern'`, `--until 'FAILED>5/min'`, `--until 'no SUCCESSFUL for 10m'`, `--until 'restart ready'`; exits 0 with the reason and the file. |
-| Several agents and scripts polling the shared 60 requests a minute | One tail, many readers: one `tail`/`watch` per environment writes the file (a lock file names it); others read the file. |
-| Tail misses events (1–3 min lag, slow polls, re-sends): measured in M5, 0.5–2% of a busy 30 s for pctl's tail and plog's ([research](research/tail-late-events.md)) | `--backfill` on exit: after the lag, re-search the session window and add the events tail missed (to a separate file, counted), the overlap fix polling tools use. Waits for M9 because of its cost on busy unfiltered sources; for log engines, M6's feed is the complete stream. |
-| Logs alone hid an IDM restart loop | A status line next to the logs: restart status, AM/IDM health, the `/monitoring/prometheus/am|idm` metrics the log key can read. |
-| Follow a request live | When a test sends a request, take its transaction id and print its trace as events arrive. |
-
-`plog incident <conn> --from … --to …`: one report combining the outage window (journey results), changes and restarts before it, top errors during it, AM/IDM traffic, and the recovery point. A Markdown report plus the raw files; the JSON summary lists the key findings and `next`.
-
-```
-$ plog watch dev -c am-authentication,am-core,idm-core --every 60s -o live.jsonl --until 'no SUCCESSFUL for 10m'
-11:13 logins OK 2 / FAILED 23 | am-core errors 41 (+2 NEW patterns) | idm restarts 1
-11:13 NEW  am-core  "Script '<name>' … ConnectException: Connection refused"  ×14  txid 00-5aeb…
-11:14 NEW  am-core  "Node processing failed: NullPointerException … destinationNodeId()" ×3
-11:23 UNTIL met: no SUCCESSFUL login for 10m (last 11:12:12) → exit 0, file live.jsonl (412k events)
-```
-
-In the real case behind these numbers, this would have flagged the outage within about 10 minutes; it ran three hours and was reconstructed afterwards.
+`plog watch`, `plog mark`, `plog incident` and `--backfill`: see [design.md](design.md#watch) and [ADR 0025](adr/0025-watch-and-incident.md).
 
 ## Later, when real use needs them
 
+- A status line next to `watch`'s: AM and IDM health and the `/monitoring/prometheus/am|idm` metrics the log key can read. The need seen so far, a restart loop that logs alone hid, is covered by `RESTART` lines and `restart ready`.
+- Follow one request live: take the transaction id a test just used and print its trace as events arrive. `plog trace` takes about 1.5 s once they are there.
 - `plog query "<SQL>" <file>`: SQL over saved JSONL with embedded DuckDB (no server). A native module, so an optional add-on rather than part of the single binary.
 - For people who want to browse a saved or live file: document [lnav](https://lnav.org/) (filters, histograms, follows a growing file) as the local viewer, instead of running ELK.
 - Re-join split large JSON entries (see `split_entries` in [design.md](design.md#search)).

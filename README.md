@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** being built; no release yet. `conn`, `token`, `search`, `tail`, and `feed` + `ship` for log engines (Elasticsearch, Loki and others through standard shippers) work (M3–M6), and `stats`, `patterns`, `trace` and `changes` answer questions without printing events (M7, M8). Next: `watch` and `incident` (M9); the skill and the first release come after ([ADR 0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md)). See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** being built; no release yet. `conn`, `token`, `search`, `tail`, and `feed` + `ship` for log engines (Elasticsearch, Loki and others through standard shippers) work (M3–M6), and `stats`, `patterns`, `trace` and `changes` answer questions without printing events (M7, M8), and `watch` and `incident` follow a tenant live and report on an outage (M9). Next: the skill and the first release ([ADR 0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md)). See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 
@@ -23,11 +23,14 @@ Agents (Claude Code, Codex) troubleshoot PAIC by reading logs. The tools we used
 | `plog token get \| decode \| validate` | Service-account tokens, with `--scopes` |
 | `plog search` | Fetch matching log events to a file and print a JSON summary |
 | `plog tail` | Stream live log events to a file, de-duplicated |
+| `plog watch` | Follow a tenant live: a line for each new error, change, restart or login failure; `--until "restart ready"` |
+| `plog mark` | Name a moment, for `--from mark:<label>` and `--to` |
 | `plog feed`, `plog ship` | A complete, resumable stream for log engines, and tested shipper configs |
 | `plog stats` | Count events by time and fields, with presets such as `logins`; point out what stands out |
 | `plog patterns` | Reduce messages to patterns, count them, mark the new ones |
 | `plog trace` | Follow one transaction across AM and IDM as a timeline |
 | `plog changes` | Who changed which config and ESVs, with diffs, and when AM and IDM restarted |
+| `plog incident` | One report of an outage: logins, changes and restarts before it, new errors |
 | `plog skill install \| show` | Install the bundled agent skill for Claude Code or Codex |
 
 ```sh
@@ -37,7 +40,7 @@ plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m
 plog skill install --for both --scope project
 ```
 
-Every command explains itself: `-h` (with examples), `-hh` (plus shared options), `-hhh` (everything), `--help --json`, and `plog help <topic>`. Full behaviour: [docs/design.md](docs/design.md). Next: live watch and incident reports ([later features](docs/later-features.md)).
+Every command explains itself: `-h` (with examples), `-hh` (plus shared options), `-hhh` (everything), `--help --json`, and `plog help <topic>`. Full behaviour: [docs/design.md](docs/design.md). Ideas for later: [later features](docs/later-features.md).
 
 ## Install (planned)
 
@@ -100,6 +103,7 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0022](docs/adr/0022-pacing-on-a-rolling-limit.md) | Short pauses when the shared rate limit runs low, not a full minute |
 | [0023](docs/adr/0023-stats-and-patterns-analyse-locally.md) | `stats` and `patterns`: fetch once, analyse locally, answer in one screen |
 | [0024](docs/adr/0024-trace-and-changes.md) | `trace` follows the root of a transaction id; `changes` reads every source of change and groups by save |
+| [0025](docs/adr/0025-watch-and-incident.md) | `watch` prints a line when something happens and ends on a condition; `incident` puts facts in order and names no cause |
 
 ## License
 

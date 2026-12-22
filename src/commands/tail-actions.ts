@@ -3,35 +3,23 @@ import { needLogKey, platformOf } from "../core/credentials";
 import { ApiError, ExitCode, UsageError } from "../core/exit";
 import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
+import type { Io } from "../core/io";
 import { printJson } from "../core/io";
-import { checkSources, type LogApiTarget, readLogs } from "../core/logapi";
+import { announce, type LiveTail, running } from "../core/live";
+import { checkSources, type LogApiTarget } from "../core/logapi";
 import { maskEvent } from "../core/mask";
 import { isNoise, loadNoise } from "../core/noise";
-import { local, MINUTE_MS, parseDuration, SECOND_MS, utc } from "../core/time";
+import { local, MINUTE_MS, parseDuration } from "../core/time";
 import type { RunContext } from "../help/spec";
-import { compact, EventFile, parseSources, resolvePath, word } from "./log-run";
+import { backfill } from "./backfill";
+import { compact, EventFile, parseSources, resolvePath, shown, word } from "./log-run";
+import { GIVE_UP_MS, POLL_MS, type Polled, pollTail } from "./polling";
 
 /**
- * plog tail: pctl's tail loop (core/conn/paic_api.py, stream_logs: GET /monitoring/logs/tail with
- * the cookie, a poll every 5 s) with its traps fixed: it ended for good on its first error and
- * kept no record of what it dropped; the endpoint can re-send events, and pctl kept them twice;
- * levels were filtered after download. plog polls all sources in one request, filters on the
- * tenant, drops re-sent events and counts them, keeps going through errors, and says when
- * events may be missing.
+ * plog tail: the live loop (polling.ts) written to a file. pctl filtered levels after download;
+ * plog polls all sources in one request, filters on the tenant, counts what it drops, and says
+ * when events may be missing.
  */
-
-/** pctl's interval: 12 requests a minute of the shared 60. */
-export const POLL_MS = 5 * SECOND_MS;
-/** The most events one tail answer holds (Ping's docs); a poll that full may have missed some. */
-export const TAIL_MAX = 15_000;
-/** How long plog keeps trying through errors before it gives up (exit 4). */
-export const GIVE_UP_MS = 5 * MINUTE_MS;
-/** The wait between tries while polls fail (each poll already retries with backoff). */
-const ERROR_WAIT_MS = 15 * SECOND_MS;
-/** A stretch without a good poll longer than this is reported as a gap. */
-const GAP_MS = MINUTE_MS;
-/** Events remembered for de-duplication: several polls' worth on the busiest source seen. */
-const REMEMBER = 50_000;
 
 interface TailOptions {
   source?: string;
@@ -42,12 +30,7 @@ interface TailOptions {
   echo?: boolean;
   mask?: boolean;
   splitNoise?: boolean;
-}
-
-interface Gap {
-  from: string;
-  to: string;
-  why: string;
+  backfill?: boolean;
 }
 
 export async function runTail(ctx: RunContext): Promise<ExitCode> {
@@ -96,116 +79,73 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
     );
   }
 
-  // Ctrl-C ends the run after one last poll; the summary is still printed.
-  let stopping = false;
-  let wake: (() => void) | undefined;
-  const undo = io.onInterrupt(() => {
-    stopping = true;
-    wake?.();
-  });
-  const elapsed = () => io.now().getTime() - started.getTime();
-  const nap = async (ms: number) => {
-    const left = duration === undefined ? ms : Math.max(0, duration - elapsed());
-    if (left === 0 || stopping) return;
-    await Promise.race([io.sleep(Math.min(ms, left)), new Promise<void>((r) => (wake = r))]);
-    wake = undefined;
-  };
-
   const perSource: Record<string, number> = {};
-  const seen = new Set<string>();
-  const order: string[] = [];
   let total = 0;
-  let duplicates = 0;
   let noiseEvents = 0;
-  let errors = 0;
-  let polls = 0;
-  const gaps: Gap[] = [];
-  let cookie: string | null = null;
-  let lastGood = started;
-  let failingSince: Date | undefined;
   let lastProgress = started.getTime();
-  let stoppedBy: "duration" | "interrupt" | "errors" = "duration";
-  let failure: ApiError | undefined;
+  const others = running(home, io).filter((t) => t.conn === conn);
+  const live = announce(home, io, {
+    conn,
+    command: "tail",
+    sources,
+    filter: filter ?? null,
+    file: file.path,
+  });
+  if (others[0]) io.err(alsoReading(io, others[0]));
 
+  let so: Polled;
   try {
-    for (;;) {
-      let page: Awaited<ReturnType<typeof readLogs>> | undefined;
-      try {
-        page = await readLogs(io, target, "tail", { sources, filter, cookie });
-      } catch (e) {
-        if (!(e instanceof ApiError)) throw e;
-        errors++;
-        failingSince ??= io.now();
-        if (io.now().getTime() - failingSince.getTime() >= GIVE_UP_MS) {
-          failure = e;
-          stoppedBy = "errors";
-          break;
-        }
-        io.err(`warning: ${e.message} plog keeps trying.\n`);
-      }
-      if (page) {
-        const now = io.now();
-        if (failingSince && now.getTime() - lastGood.getTime() > GAP_MS) {
-          gaps.push({
-            from: utc(lastGood),
-            to: utc(now),
-            why: "polls failed; events from this span may be missing",
-          });
-        }
-        failingSince = undefined;
-        lastGood = now;
-        polls++;
-        if (page.events.length >= TAIL_MAX) {
-          gaps.push({
-            from: utc(new Date(now.getTime() - POLL_MS)),
-            to: utc(now),
-            why: `a poll returned the tail's maximum (${TAIL_MAX.toLocaleString("en-US")} events), so some may be missing`,
-          });
-        }
-        cookie = page.cookie ?? cookie;
-        const lines: string[] = [];
-        const noiseLines: string[] = [];
-        for (const [n, event] of page.events.entries()) {
-          // A re-sent event is the same text again (the endpoint sends it byte for byte).
-          const line = page.lines[n] as string;
-          const k = line;
-          if (seen.has(k)) {
-            duplicates++;
-            continue;
+    so = await pollTail(
+      io,
+      target,
+      { sources, filter, duration, started },
+      {
+        events(batch, now, { duplicates }) {
+          const lines: string[] = [];
+          const noiseLines: string[] = [];
+          for (const { event, line } of batch) {
+            if (isNoise(event, noise)) {
+              noiseLines.push(line);
+              noiseEvents++;
+              continue;
+            }
+            lines.push(line);
+            total++;
+            const s = typeof event.source === "string" ? event.source : "(none)";
+            perSource[s] = (perSource[s] ?? 0) + 1;
+            if (o.echo) io.out(`${o.mask === false ? line : maskEvent(event)}\n`);
           }
-          seen.add(k);
-          order.push(k);
-          if (order.length > REMEMBER) seen.delete(order.shift() as string);
-          if (isNoise(event, noise)) {
-            noiseLines.push(line);
-            noiseEvents++;
-            continue;
+          file.write(lines);
+          noiseFile?.write(noiseLines);
+          if (!o.echo && now.getTime() - lastProgress >= MINUTE_MS) {
+            lastProgress = now.getTime();
+            io.err(`${progress(now, perSource, duplicates)}\n`);
           }
-          lines.push(line);
-          total++;
-          const s = typeof event.source === "string" ? event.source : "(none)";
-          perSource[s] = (perSource[s] ?? 0) + 1;
-          if (o.echo) io.out(`${o.mask === false ? line : maskEvent(event)}\n`);
-        }
-        file.write(lines);
-        noiseFile?.write(noiseLines);
-        if (!o.echo && now.getTime() - lastProgress >= MINUTE_MS) {
-          lastProgress = now.getTime();
-          io.err(`${progress(now, perSource, duplicates)}\n`);
-        }
-      }
-      if (stopping) {
-        stoppedBy = "interrupt";
-        break;
-      }
-      if (duration !== undefined && elapsed() >= duration) break;
-      await nap(page ? POLL_MS : ERROR_WAIT_MS);
-    }
+        },
+        tick() {
+          live.renew();
+          return false;
+        },
+      },
+    );
   } finally {
-    undo();
+    live.end();
     file.close();
     noiseFile?.close();
   }
+  const seconds = Math.round((io.now().getTime() - started.getTime()) / 1000);
+  const late =
+    o.backfill && !so.failure
+      ? await backfill(
+          io,
+          target,
+          { sources, filter, from: started, to: io.now() },
+          {
+            written: [file.path, ...(noiseFile ? [noiseFile.path] : [])],
+            late: file.path.replace(/(\.jsonl)?$/, ".late.jsonl"),
+          },
+        )
+      : null;
 
   // stdout stays one kind of thing: the summary, or with --echo the event stream (then the
   // summary goes to stderr), so it can be parsed or piped as is.
@@ -216,22 +156,23 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
     filters: { query: filter ?? null, level, split_noise: o.splitNoise === true },
     events: perSource,
     total,
-    duplicates,
+    duplicates: so.duplicates,
     noise: noiseFile ? { events: noiseEvents, file: noiseFile.shown } : null,
-    errors,
-    gaps,
-    polls,
+    errors: so.errors,
+    gaps: so.gaps,
+    backfill: late,
+    polls: so.polls,
     requests: stats.requests,
     rate_limit_waits: stats.rateLimitWaits,
-    seconds: Math.round(elapsed() / 1000),
-    stopped_by: stoppedBy,
+    seconds,
+    stopped_by: so.stoppedBy,
     file: file.shown,
   };
   if (o.echo) io.err(`${JSON.stringify(summary, null, 2)}\n`);
   else printJson(io, summary);
-  if (failure) {
+  if (so.failure) {
     throw new ApiError({
-      message: `gave up after ${Math.round(GIVE_UP_MS / MINUTE_MS)} minutes of failed polls: ${failure.message.replace(/\.$/, "")}.`,
+      message: `gave up after ${Math.round(GIVE_UP_MS / MINUTE_MS)} minutes of failed polls: ${so.failure.message.replace(/\.$/, "")}.`,
       why: "The events before that are in the file. The tenant or the network may be down, or other readers are using up the rate limit.",
       tries: [`${base} -o ${word(file.shown.replace(/\.jsonl$/, "-2.jsonl"))}`],
     });
@@ -250,4 +191,10 @@ function progress(now: Date, perSource: Record<string, number>, duplicates: numb
     `dup ${duplicates.toLocaleString("en-US")}`,
   ];
   return `${time} ${parts.join(" | ")}`;
+}
+
+/** The warning for a second live reader: the first one's file has the events already. */
+export function alsoReading(io: Io, t: LiveTail): string {
+  const file = word(shown(io, t.file));
+  return `warning: plog ${t.command} already reads ${t.conn} (${t.sources.join(",")}${t.filter ? ", filtered" : ""}) into ${file}. Both share the 60 requests a minute; to read its events instead:\n  plog watch --in ${file}\n`;
 }

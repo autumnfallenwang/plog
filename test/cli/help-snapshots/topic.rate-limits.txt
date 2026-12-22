@@ -9,7 +9,7 @@ minute: each request frees its place 60 s after it was sent. Each answer says ho
     the fewer there are (22 s at none). The summary counts the pauses (rate_limit_waits); -v
     shows them.
   - A 429 means none are left: plog waits as long as the tenant says, then retries.
-  - tail polls every 5 s, 12 requests a minute. Run one tail per environment and slice its file,
-    rather than several tails or a search in a loop.
+  - tail and watch poll every 5 s, 12 requests a minute. Run one of them per environment and
+    let others read its file (plog watch --in <file>); a second one says which file that is.
   - A search over a busy source can take many pages: idm-core can log thousands of lines a
     second. Filter on the tenant (--level, -q, --txid) and narrow the window first.

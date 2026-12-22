@@ -3,7 +3,7 @@ Needs: log API key
 
 USAGE
   plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration
-    <dur>] [--split-noise] [--echo [--no-mask]]
+    <dur>] [--split-noise] [--backfill] [--echo [--no-mask]]
 
 DESCRIPTION
   Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep
@@ -27,6 +27,9 @@ OPTIONS
                         summary then goes to stderr.
       --split-noise     Move events from the noise list's loggers into noise.jsonl beside the events
                         file (<out>.noise.jsonl). Off by default: every event is kept as returned.
+      --backfill        When it stops, wait until late events have arrived (3 minutes), search the
+                        same span once more and write what tail missed to <out>.late.jsonl. Costs a
+                        request for each 1,000 stored events.
       --no-mask         With --echo: show tokens, JWTs, emails and Authorization values unmasked.
                         The file always keeps events as returned.
 
@@ -75,6 +78,10 @@ OUTPUT FIELDS
   errors                          API and network errors survived
   gaps                            {from, to, why}: spans when polls failed for over a minute, or a
                                   poll came back full, so events may be missing
+  backfill                        with --backfill, {events, skipped, stored, file, incomplete}:
+                                  events tail didn't bring, of all stored in the span. skipped are
+                                  those it passed over; the others hadn't arrived when it stopped.
+                                  Otherwise null
   polls, requests, rate_limit_waits
                                   tail calls, HTTP requests, pauses for the rate limit
   seconds                         how long it ran
@@ -99,8 +106,8 @@ NOTES
     4.
   - The first poll returns about the last 15 s, so the file starts a little before the command.
   - The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s,
-    around one poll). tail is for watching; for a complete record, search the same span once 3
-    minutes have passed.
+    around one poll). tail is for watching; for a complete record, add --backfill, or search the
+    same span once 3 minutes have passed.
 
 SEE ALSO
-  plog search, plog help rate-limits, plog help time
+  plog search, plog watch, plog help rate-limits, plog help time

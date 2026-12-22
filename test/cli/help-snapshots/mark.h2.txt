@@ -1,0 +1,56 @@
+plog mark: name this moment, to use as --from or --to later
+Needs: nothing
+
+USAGE
+  plog mark <label>
+
+DESCRIPTION
+  Notes the time under a label, so a question about one step of a test needs no clock: every --from
+  and --to takes mark:<label>. Asks no tenant.
+
+ARGUMENTS
+  <label>  A name for this moment, in quotes if it has spaces. [required]
+
+OPTIONS
+  none besides the shared ones (see -hh)
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # Before a step of a test
+  plog mark "step 3"
+  # After it
+  plog mark step-3-done
+  # Again, for a repeated test (the latest mark of a name counts)
+  plog mark start
+
+OUTPUT
+  stdout:  one JSON object: the mark and how to use it
+  files:   ./plog-out/marks.jsonl (or $PLOG_MARKS), one mark per line
+
+EXIT CODES
+  0  written
+  1  the file can't be written
+  2  usage: no label, or one longer than a line
+
+NOTES
+  - Then: plog patterns dev -c am-core --level error --from mark:step-3 --to mark:step-3-done
+  - The time is this machine's. Events reach the API 1–3 minutes late, so ask about the end of a
+    step 3 minutes after it.
+  - Marks belong to the working folder; set PLOG_MARKS to share them between folders.
+
+SEE ALSO
+  plog watch, plog patterns, plog incident, plog help time
+
+More: plog mark -hhh (environment variables, every output field), --help --json

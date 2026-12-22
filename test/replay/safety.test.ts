@@ -81,6 +81,9 @@ function scenario(keyFile: string): Array<[string[], boolean]> {
     [["trace", "dev", "tx-0001-abcdef", "--since", "1h"], false],
     [["changes", "dev", "--since", "1h", "--resolve"], false],
     [["patterns", "dev", "-c", "am-core", "--since", "1h", "--baseline", "1h"], false],
+    [["incident", "dev", "--since", "1h"], false],
+    [["watch", "dev", "--duration", "6s", "--backfill"], false],
+    [["mark", "step-1"], false],
     [["conn", "delete", "dev", "--force"], false],
   ];
 }

@@ -114,9 +114,11 @@ Done ([progress](progress.md#2026-12-22), [ADR 0023](adr/0023-stats-and-patterns
 
 Done ([progress](progress.md#2026-12-22), [ADR 0024](adr/0024-trace-and-changes.md), [what was kept from pctl](research/pctl-log-code.md#changes)): both commands, also with `--in`. Tested locally (no CI run) and live.
 
-### M9: watch and incident ⬜
+### M9: watch and incident ✅
 
 `watch` (tail with a rolling summary and new-pattern lines), markers, `--until`, `--backfill` for tail's gap ([research](research/tail-late-events.md)), one tail with many readers, and `incident` (one report: outage window, changes and restarts before it, top errors, recovery).
+
+Done ([progress](progress.md#2026-12-22), [ADR 0025](adr/0025-watch-and-incident.md)): `watch`, `mark` with `mark:` in every `--from` and `--to`, `--backfill` on tail and watch, following a running tail's file, and `incident`. Tested locally (no CI run) and live. Left for a real need: a line of metrics beside the logs, and a trace printed as its events arrive ([later-features.md](later-features.md#later-when-real-use-needs-them)).
 
 ### M10: skill ⬜
 

@@ -12,6 +12,8 @@ SETUP
 LOGS
   search    fetch matching log events to a file and print a JSON summary
   tail      stream live log events to a file, de-duplicated
+  watch     follow a tenant live: a line per new error, change, restart, login failure
+  mark      name this moment, to use as --from or --to later
   feed      a complete, resumable stream of the original events, for log engines
   ship      print a tested shipper config for plog feed's files
 
@@ -20,6 +22,7 @@ ANALYSIS
   patterns  reduce messages to patterns, count them, and find the new ones
   trace     follow one transaction across AM and IDM as a timeline
   changes   show who changed which config, ESVs and restarts in a window, with diffs
+  incident  report on an outage: logins, changes and restarts before it, new errors
 
 HELP
   help      explain a topic or a command

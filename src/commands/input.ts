@@ -14,6 +14,7 @@ import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
 import { compileFilter } from "../core/localfilter";
 import { checkSources, type LogApiTarget, type LogEvent } from "../core/logapi";
+import { withMarks } from "../core/marks";
 import { savedEvents, savedFiles } from "../core/saved";
 import {
   clampToRetention,
@@ -86,6 +87,7 @@ export interface Input {
   home: Home;
   /** Missing with --in. */
   profile?: StoredProfile;
+  target?: LogApiTarget;
   stats: RequestStats;
   read(q: ReadQuery, onEvent: (e: LogEvent, line: string) => void): Promise<ReadResult>;
   /** `prod`, or `--in file`: how a follow-up command names the same input. */
@@ -143,6 +145,7 @@ export async function openInput(
     dir,
     home,
     profile,
+    target,
     stats,
     again: name,
     async read(q, onEvent) {
@@ -313,7 +316,7 @@ export function readOptions(
   const anyTime = o.since !== undefined || o.from !== undefined || o.to !== undefined;
   const window =
     o.in === undefined || anyTime
-      ? resolveWindow({ since: o.since, from: o.from, to: o.to }, ctx.io.now(), base)
+      ? resolveWindow(withMarks(ctx.io, o), ctx.io.now(), base)
       : undefined;
   const times = o.since !== undefined ? `--since ${o.since}` : `--from ${o.from} --to ${o.to}`;
   if (o.query !== undefined) checkQuery(o.query, (f) => `${base} ${times} -q ${word(f)}`);

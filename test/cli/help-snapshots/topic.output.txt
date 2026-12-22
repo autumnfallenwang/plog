@@ -20,15 +20,22 @@ replaced. The summary:
   file              the events file
 
 tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a
-progress line a minute (time, events per source, duplicates), then its summary: events per
-source, total, duplicates, noise, errors, gaps, polls, requests, stopped_by, file. An event the
+progress line a minute (time, events per source, duplicates), then its summary: events per source,
+total, duplicates, noise, errors, gaps, backfill, polls, requests, stopped_by, file. An event the
 tail endpoint sends twice, byte for byte, is written once and counted in duplicates.
 
 Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
 credentials, token, secret and password fields, Authorization and Cookie values, emails);
 --no-mask shows them as returned. The files are never masked.
 
-stats and patterns print the same fields about what was read (window, filters, events, truncated,
-covered, warnings), then their result, next (commands worth running next) and files. What they
-print from events is masked the same way. The warning unreadable_lines counts lines of an --in
-file that aren't events.
+stats, patterns, trace, changes and incident print the same fields about what was read (window,
+filters, events, truncated, covered, warnings), then their result, next (commands worth running
+next) and files. What they print from events is masked the same way. The warning unreadable_lines
+counts lines of an --in file that aren't events.
+
+watch prints a line per thing that happens instead, and its JSON summary on stderr. Files plog
+derives (stats.json, patterns.json, timeline.txt, changes.json, report.md, watch.txt) are masked
+like stdout, unless --no-mask.
+
+--in takes a file or a run's folder. In a folder, noise.jsonl, baseline.jsonl and the files named
+-before.jsonl are left out: they hold what was set aside or read only to compare with.

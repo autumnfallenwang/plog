@@ -33,6 +33,7 @@ plog keeps its files in its own folder, `~/.plog/` by default, separate from pct
 |---|---|
 | `connections.json` (mode 600) | connection profiles |
 | `noise.json` | optional: changes to the noise list `--split-noise` uses: `{"version": 1, "add": ["<logger>"], "remove": ["<logger>"]}` |
+| `live/` | a note for each running `tail` and `watch` (profile, sources, file), renewed with every poll, so a second reader can be pointed to the first one's file |
 | `cache/` | each profile's log source list (`sources-<name>.json`, written by `conn add` and `conn validate`), so a search doesn't spend a request on it |
 
 One profile per environment; at least one credential type.
@@ -60,6 +61,8 @@ plog
 ├── ship     print tested shipper configs: filebeat | alloy | otel (M6)
 └── skill    install | show   (the bundled agent skill)
 ```
+
+Later milestones add `stats`, `patterns` (M7), `trace`, `changes` (M8), `watch`, `mark` and `incident` (M9), described below.
 
 Shared options, on every command: `-v/--verbose` (more detail on stderr), `--home <dir>` (plog's folder), the help flags (`-h`, `-hh`, `-hhh`, `--help --json`) and `--version`. Everything else belongs to a command ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)).
 
@@ -148,12 +151,12 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
 
 ```
 plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
-          [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--echo [--no-mask]] [-v]
+          [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]] [-v]
 ```
 
 - Polls `/monitoring/logs/tail` with all sources in one request every 5 s (pctl's interval, 12 requests a minute), with the same pacing as search; an event the endpoint sends twice, byte for byte, is written once and counted (`duplicates`); keeps going through 429s, 5xx and network errors, reports a stretch over a minute without a good poll (or a poll that came back with the 15,000-event maximum) in `gaps`, and gives up with exit 4 after 5 minutes of failures. `-q`, `--level` and `--split-noise` work as in search.
 - Writes events to the file (default `./plog-out/<name>-tail-<UTC time>.jsonl`); stops after `--duration` or on Ctrl-C, then prints the JSON summary (events per source, duplicates dropped, errors, gaps).
-- The tail endpoint can skip events: side by side with pctl's tail and checked against the stored log, plog's tail missed 2.1% and pctl's 0.5% of a busy 30 s (the same 55 events for both, around one moment; no tail returned an event the tenant hadn't stored). So tail is for watching; a complete record is a search of the same span once the 1–3 minute lag has passed, which `--backfill` (later features) would do automatically. The help says so. Accepted for v0.1 after comparing other tools ([research/tail-late-events.md](research/tail-late-events.md)): tails that poll by event time all have this gap, and the fix is the overlap that `--backfill` describes.
+- The tail endpoint can skip events: side by side with pctl's tail and checked against the stored log, plog's tail missed 2.1% and pctl's 0.5% of a busy 30 s (the same 55 events for both, around one moment; no tail returned an event the tenant hadn't stored). It also runs 20–40 s behind. So tail is for watching; a complete record is a search of the same span once the 1–3 minute lag has passed, and `--backfill` does that when tail stops: it waits 3 minutes, searches the span again, and writes what tail didn't bring to `<out>.late.jsonl`, counted (`skipped` are those it passed over, the others were too recent). Other tools that poll by event time all have this gap ([research/tail-late-events.md](research/tail-late-events.md)).
 - stdout is one thing at a time, so it can be parsed or piped: the JSON summary when tail stops, or with `--echo` the events as they arrive (one per line, **masked by default**: JWTs, bearer and basic credentials, token, secret and password fields, `Authorization` and `Cookie` values, emails; `--no-mask` prints them as sent) and the summary on stderr. A progress line a minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`) goes to stderr. The file always holds events exactly as sent.
 - Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
 - Exit codes: 0 stopped by `--duration` or Ctrl-C; 1 other failure; 2 usage; 3 auth; 4 gave up after repeated API errors.
@@ -229,6 +232,41 @@ Who changed what, from am-config, idm-config and environment-access at once ([AD
 - **Restarts:** each request (`POST /environment/startup`) with how long IDM and AM took to come up, and starts nobody asked for. This needs a second search in idm-core, one request for each day; `--no-restarts` leaves it out.
 - Diffs are masked in the output and in `changes.json`; only `events.jsonl` has the original values.
 
+### watch
+
+```
+plog watch (<name> | --in <path>) [--until '<condition>'] [--duration <dur>]
+           [-c <source[,source]>] [-q '<_queryFilter>'] [--level error] [--every 1m]
+           [--baseline 1h | --no-baseline] [--backfill] [-o <dir>] [--no-mask]
+```
+
+tail's loop with an analysis on top ([ADR 0025](adr/0025-watch-and-incident.md)): one line on stdout for each thing that happens, so an agent that wakes on each line wakes for a reason.
+- **Asks only for what it reports:** logins, messages of `--level` and worse, IDM 5xx answers, config and environment writes, restarts. `-q` replaces that filter; `--level all` drops it. `events.jsonl` has what came, as sent.
+- **Lines:** `NEW` (an error pattern not seen in the hour before, which is searched at the start), `CHANGE`, `RESTART`, `LOGINS` (none successful for 10 minutes while others fail; working again), `GAP`, `LATE`, `SUM` every `--every` when something was counted, and `UNTIL` or `END` last. The JSON summary goes to stderr and to `watch.json`.
+- **`--until`:** `restart ready`, `no <what> for <time>`, `<what>><n>[/<time>]`, `text "<words>"`, joined with `or`; anything else is a usage error. Exit 0 when met, 1 when the time is over first. With a `-q` of the user's own, the condition's events are let through too.
+- **`--in`:** a finished file is played through by its own times; one that a running tail or watch still writes is followed, without a request to the tenant.
+- A second tail or watch on a profile gets a warning that names the first one's file.
+
+### mark
+
+```
+plog mark <label>
+```
+
+Notes the time under a name in `./plog-out/marks.jsonl` (`$PLOG_MARKS` moves it). Every `--from` and `--to` takes `mark:<label>`; the latest mark of a name counts. Events files never hold marks.
+
+### incident
+
+```
+plog incident (<name> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
+              [--before 2h] [--top 20] [-o <dir>] [--max-events 20000] [--no-mask] [--strict]
+```
+
+One report of what happened ([ADR 0025](adr/0025-watch-and-incident.md)), read from `--before` before the window to its end.
+- **`findings`:** stretches without a successful login (stats' rule), the last change before the first failure and before the recovery, error patterns that started around then, restarts, the most frequent error, IDM 5xx answers. Facts in order, never a cause; each with the command that shows its events (`see`).
+- **`timeline`** on stdout, shortened from the middle; `report.md` has it whole, with tables of logins and error patterns.
+- Error messages are read apart for the window and the time before it, so a noisy tenant can't use up the cap before the window begins; a finding says up to when they were read.
+
 ### skill
 
 ```
@@ -270,7 +308,7 @@ A command that needs only a log key, only a service account, or both says so on 
 
 ### `plog --help` (root)
 
-- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`, `feed`, `ship`), **Analysis** (`stats`, `patterns`, `trace`, `changes`, and what M9 adds).
+- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`, `watch`, `mark`, `feed`, `ship`), **Analysis** (`stats`, `patterns`, `trace`, `changes`, `incident`).
 - **Start here:** the three commands a new user runs (`conn add`, `conn validate`, `search … --since 30m`).
 - **Topics:** the `plog help <topic>` list. Version, config path, and where the skill is installed (if it is).
 
@@ -410,7 +448,7 @@ The order is [plan.md](plan.md#milestones)'s ([ADR 0020](adr/0020-engine-feed-an
 | M6 | the feed for log engines: a complete, resumable stream of the original events for standard shippers; shipping configs tested end to end; `plog ship` | log engines need every event, and tail misses some ([research](research/tail-late-events.md)) |
 | M7 (built) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
 | M8 (built) | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
-| M9 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
+| M9 (built) | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
 | M10 | the official skill | written once the commands it teaches exist |
 | M11 | the first release | ships every command built by then |
 | later | `query` (SQL over saved files, DuckDB), `doctor` | when real use needs them |

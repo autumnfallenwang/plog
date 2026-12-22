@@ -3,6 +3,8 @@ import { changes } from "./changes";
 import { connGroup } from "./conn";
 import { feed } from "./feed";
 import { help } from "./help";
+import { incident } from "./incident";
+import { mark } from "./mark";
 import { patterns } from "./patterns";
 import { search } from "./search";
 import { ship } from "./ship";
@@ -11,6 +13,7 @@ import { stats } from "./stats";
 import { tail } from "./tail";
 import { tokenGroup } from "./token";
 import { trace } from "./trace";
+import { watch } from "./watch";
 
 /** Every top-level command and group, in the order `plog --help` lists them. */
 export const tree: readonly NodeSpec[] = [
@@ -19,12 +22,15 @@ export const tree: readonly NodeSpec[] = [
   skillGroup,
   search,
   tail,
+  watch,
+  mark,
   feed,
   ship,
   stats,
   patterns,
   trace,
   changes,
+  incident,
   help,
 ];
 

@@ -274,6 +274,40 @@ export interface Starts {
   am: number[];
 }
 
+/** Whether readChanges makes something of an event: a config or environment write, or a start. */
+export function isChangeEvent(e: LogEvent): boolean {
+  const text = textOf(e);
+  if (text !== undefined) return text.trim() === READY;
+  const p = isPlainObject(e.payload) ? e.payload : {};
+  if (p.eventName === AM_BOOT) return true;
+  if (e.source === "am-config" || e.source === "idm-config") return p.objectId !== undefined;
+  if (!/^(environment|esv|promo|log)-access$/.test(e.source ?? "")) return false;
+  const [method] = valuesAt(p, ["http", "request", "method"]);
+  return typeof method === "string" && method !== "GET";
+}
+
+/** Whether a save changed nothing (see the no_change flag). */
+export function isUnchanged(c: ConfigChange): boolean {
+  return c.flags.some((f) => f.startsWith("no_change"));
+}
+
+/** A change in one line, for watch and incident; plog changes has the values. */
+export function changeLine(c: ConfigChange, by = c.by): string {
+  const what = c.nodes
+    ? ` (${c.nodes.written} nodes, changed: ${c.nodes.changed.slice(0, 3).join(", ") || "none"})`
+    : c.fields?.length
+      ? ` (${c.fields.slice(0, 5).join(", ")})`
+      : c.changes?.length
+        ? ` (${c.changes
+            .slice(0, 3)
+            .map((d) => d.path)
+            .join(", ")}${c.changes.length > 3 ? `, ${c.changes.length - 3} more` : ""})`
+        : "";
+  const flags = c.flags.length ? ` [${c.flags.join("; ")}]` : "";
+  if (c.type === "restart") return `restart of AM and IDM asked for by ${by}${flags}`;
+  return `${c.type} ${c.object} ${c.op}${what} by ${by}${flags}`;
+}
+
 /** Every change in some events, oldest first, and when IDM and AM instances started. */
 export function readChanges(events: readonly LogEvent[]): {
   changes: ConfigChange[];
@@ -283,25 +317,20 @@ export function readChanges(events: readonly LogEvent[]): {
   const starts: Starts = { idm: [], am: [] };
   const saves = new Map<string, Array<{ e: LogEvent; p: Record<string, unknown> }>>();
   for (const e of events) {
+    if (!isChangeEvent(e)) continue;
     if (textOf(e) !== undefined) {
-      if (textOf(e)?.trim() === READY) starts.idm.push(timeOf(e));
+      starts.idm.push(timeOf(e));
       continue;
     }
-    const p = isPlainObject(e.payload) ? e.payload : {};
+    const p = e.payload as Record<string, unknown>;
     if (p.eventName === AM_BOOT) starts.am.push(timeOf(e));
-    else if (e.source === "am-config" && p.objectId !== undefined) {
+    else if (e.source === "am-config") {
       const key = txidOf(e) ?? `${e.timestamp}`;
       const save = saves.get(key);
       if (save) save.push({ e, p });
       else saves.set(key, [{ e, p }]);
-    } else if (e.source === "idm-config" && p.objectId !== undefined) changes.push(idmChange(e, p));
-    else {
-      const [method] = valuesAt(p, ["http", "request", "method"]);
-      const environment = /^(environment|esv|log)-access$/.test(e.source ?? "");
-      if (environment && typeof method === "string" && method !== "GET") {
-        changes.push(environmentChange(e, p));
-      }
-    }
+    } else if (e.source === "idm-config") changes.push(idmChange(e, p));
+    else changes.push(environmentChange(e, p));
   }
   for (const save of saves.values()) changes.push(...amChanges(save));
   changes.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

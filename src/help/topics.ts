@@ -146,9 +146,10 @@ error, not a choice plog makes for you.
   --from 2026-12-16T11:05:00Z --to 2026-12-16T12:00:00Z            UTC
   --from 2026-12-16T06:05:00-05:00 --to 2026-12-16T07:00:00-05:00  an offset, converted to UTC
 
-A time needs a zone: a date alone, or a time without Z or an offset, is refused with the same
-time written in UTC. --to may be at most a minute ahead of this machine's clock. The summary
-shows the window in UTC; -v also shows it in local time.
+A time needs a zone: a date alone, or a time without Z or an offset, is refused with the same time
+written in UTC. A moment named with plog mark works too: --from mark:step-3. --to may be at most a
+minute ahead of this machine's clock. The summary shows the window in UTC; -v also shows it in
+local time.
 
   - Windows over 24 hours are split into 24-hour requests, oldest first.
   - The tenant keeps logs 30 days; older parts are skipped and reported (the retention warning).
@@ -181,18 +182,25 @@ replaced. The summary:
   file              the events file
 
 tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a
-progress line a minute (time, events per source, duplicates), then its summary: events per
-source, total, duplicates, noise, errors, gaps, polls, requests, stopped_by, file. An event the
+progress line a minute (time, events per source, duplicates), then its summary: events per source,
+total, duplicates, noise, errors, gaps, backfill, polls, requests, stopped_by, file. An event the
 tail endpoint sends twice, byte for byte, is written once and counted in duplicates.
 
 Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
 credentials, token, secret and password fields, Authorization and Cookie values, emails);
 --no-mask shows them as returned. The files are never masked.
 
-stats and patterns print the same fields about what was read (window, filters, events, truncated,
-covered, warnings), then their result, next (commands worth running next) and files. What they
-print from events is masked the same way. The warning unreadable_lines counts lines of an --in
-file that aren't events.`;
+stats, patterns, trace, changes and incident print the same fields about what was read (window,
+filters, events, truncated, covered, warnings), then their result, next (commands worth running
+next) and files. What they print from events is masked the same way. The warning unreadable_lines
+counts lines of an --in file that aren't events.
+
+watch prints a line per thing that happens instead, and its JSON summary on stderr. Files plog
+derives (stats.json, patterns.json, timeline.txt, changes.json, report.md, watch.txt) are masked
+like stdout, unless --no-mask.
+
+--in takes a file or a run's folder. In a folder, noise.jsonl, baseline.jsonl and the files named
+-before.jsonl are left out: they hold what was set aside or read only to compare with.`;
 
 const rateLimits = `The log API allows 60 requests a minute per environment, and every reader of that environment
 shares them: plog, pctl, frodo, scripts, the admin console, other people. It is a rolling
@@ -203,8 +211,8 @@ minute: each request frees its place 60 s after it was sent. Each answer says ho
     the fewer there are (22 s at none). The summary counts the pauses (rate_limit_waits); -v
     shows them.
   - A 429 means none are left: plog waits as long as the tenant says, then retries.
-  - tail polls every 5 s, 12 requests a minute. Run one tail per environment and slice its file,
-    rather than several tails or a search in a loop.
+  - tail and watch poll every 5 s, 12 requests a minute. Run one of them per environment and
+    let others read its file (plog watch --in <file>); a second one says which file that is.
   - A search over a busy source can take many pages: idm-core can log thousands of lines a
     second. Filter on the tenant (--level, -q, --txid) and narrow the window first.`;
 
