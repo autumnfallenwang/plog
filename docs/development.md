@@ -121,6 +121,12 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 6. **Live (opt-in, local):** a few read-only commands against a real profile; never in CI, so GitHub holds no tenant secrets.
 7. **OS and Node matrix:** CI runs on `v*` tags, pull requests (Dependabot's included) and on demand, not on every push. It runs lint, typecheck, tests and a build smoke test on Ubuntu, macOS and Windows with Node 22.12, the floor in `engines` (paths, quoting, Ctrl-C), plus Ubuntu with the current Node LTS, so code written on a newer Node can't use APIs that 22 lacks.
 
+## Feature flow
+
+Every change: a branch from an up-to-date `main` (`feat/`, `fix/`, `docs/`, `chore/`) → the docs and any ADR first → the code → locally `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:secrets`, `pnpm check:outgoing` → commit, push and a pull request once the change is complete → merged with green CI. Never a commit on `main`. Claude follows the same flow ([CLAUDE.md](../CLAUDE.md)) and asks before every commit, push, merge and pull request.
+
+**The sensitive check** (`scripts/check-outgoing.ts`) runs before every push and merge: by the pre-push git hook (`.githooks/pre-push`, turned on by `pnpm install`) and by the Claude hook. It reads what is about to go out (each commit's message, the paths and lines it adds, the branch name) and looks for the generic patterns of `check:secrets`, the names in `private/sensitive-words.txt` (git-ignored, so the list never reaches the repo), and the values in the local pctl and plog profiles (hosts and their tenant part, key and account ids, secrets, private-key parts), read at check time and never printed. It reports where and what kind, never the value. CI's `check:secrets` stays the last line on GitHub; it can't know the private names, which is why the local check exists.
+
 ## Docs flow (home apps style)
 
 As decided in [ADR 0016](adr/0016-docs-flow.md):

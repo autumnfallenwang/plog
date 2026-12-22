@@ -43,7 +43,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts docs .github README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md",
+    "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts docs .github .githooks .claude README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md CLAUDE.md",
+    "check:outgoing": "tsx scripts/check-outgoing.ts",
+    "prepare": "node scripts/setup-hooks.mjs",
     "prepack": "pnpm build"
   },
   "dependencies": {
