@@ -34,6 +34,19 @@ export interface OptionSpec {
   required?: boolean | string;
   /** The option becomes part of the request: the tenant does the filtering (ADR 0008). */
   tenantSide?: boolean;
+  /** Its value is a secret: never repeated in a message, even in a suggested command. */
+  secret?: boolean;
+}
+
+/**
+ * An option pctl had under another name, or didn't carry over. A pctl user who types it gets
+ * plog's name and the corrected command instead of a bare "unknown option".
+ */
+export interface PctlName {
+  /** plog's flag for it; leave out when plog dropped the option. */
+  plog?: string;
+  /** Why plog's name differs, or why the option is gone. One sentence, no final period. */
+  why: string;
 }
 
 export interface ArgSpec {
@@ -102,6 +115,8 @@ export interface CommandSpec {
   section?: Section;
   /** While the command isn't built: the milestone that builds it (docs/plan.md). */
   milestone?: string;
+  /** pctl's option names that plog renamed or dropped, keyed by pctl's flag (`-c`, `--days`). */
+  pctlNames?: Readonly<Record<string, PctlName>>;
   run?: (ctx: RunContext) => Promise<ExitCode>;
 }
 

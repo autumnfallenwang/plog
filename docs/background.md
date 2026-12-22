@@ -73,6 +73,10 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | `token get -f json` gives no expiry time and doesn't say which scopes were left out | `expires_at` and `missing_scopes` (compared in any order: the tenant reorders them), plus a warning on stderr | v0.1 (M3) |
 | `conn validate` checks only the service account, and checks nothing once a profile is marked validated | `conn validate` checks every credential, every time: the log key with the source list, the service account with a token | v0.1 (M3) |
 | `conn show -v` prints the first 100 characters of the private key | `conn show` says where each secret comes from and prints none of it; a test runs every command with `-v` and looks for secrets | v0.1 (M3) |
+| A `connections.json` that can't be read is taken as empty, and the next save writes only the new profile: every other profile is lost | a damaged file is refused (exit 1), never read as empty or overwritten | v0.1 (M3) |
+| Its YAML loader turns unquoted values into numbers or booleans (a key id `0012345` loses its zeros) | pctl's YAML read as text only | v0.1 (M3) |
+| A source list answer without `result` counts as success with 0 sources | an error that names the host and the platform URL to check | v0.1 (M3) |
+| A profile is saved before its check and removed if the check fails | saved only after every check passes | v0.1 (M3) |
 | `token decode` and `validate` fail on the tenant's encrypted access tokens with "Invalid payload padding" (exit 1) | they name the encrypted token (JWE), exit 2, and point at `token get -f json` | v0.1 (M3) |
 | The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
 | Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |

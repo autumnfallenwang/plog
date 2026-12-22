@@ -36,6 +36,76 @@ describe("exit codes and errors that teach (ADR 0009, 0014, 0019)", () => {
     expect(r.err).toMatch(/try: {2}plog search -h/);
   });
 
+  describe("pctl's option names (ADR 0006)", () => {
+    it("points from pctl's -c to --from-file, with the fixed command", async () => {
+      const r = await run(["conn", "add", "dev", "-c", "./staging conn.yaml", "--no-validate"]);
+      expect(r.code).toBe(2);
+      expect(r.err).toBe(
+        [
+          "error: unknown option '-c': that's pctl's name; plog calls it --from-file.",
+          "  -c means --source in plog's log commands.",
+          "  try:  plog conn add dev --from-file './staging conn.yaml' --no-validate",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("keeps the --name=value form", async () => {
+      const r = await run(["conn", "add", "dev", "--config=./x.yaml"]);
+      expect(r.err).toMatch(/try: {2}plog conn add dev --from-file=\.\/x\.yaml\n/);
+    });
+
+    it("drops every pctl-only option at once, and never repeats a secret", async () => {
+      const argv = [
+        "conn",
+        "add",
+        "dev",
+        "--log-api-key",
+        "k",
+        "--log-api-secret",
+        "TYPED-SECRET-1",
+      ];
+      const more = [
+        "--admin-password",
+        "TYPED-PASSWORD",
+        "--admin-username",
+        "bob",
+        "-c",
+        "x.yaml",
+      ];
+      const r = await run([...argv, ...more, "--sa-jwk", '{"d":"TYPED-KEY"}']);
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/^error: pctl's --admin-password isn't in plog\.\n/);
+      expect(r.err).toMatch(/plog never stores admin passwords\. -c means --source/);
+      expect(r.err).toContain(
+        "try:  plog conn add dev --log-api-key k --log-api-secret <secret> --from-file x.yaml --sa-jwk <json>\n",
+      );
+      for (const s of ["TYPED-SECRET-1", "TYPED-PASSWORD", "TYPED-KEY", "bob"]) {
+        expect(r.err).not.toContain(s);
+      }
+    });
+
+    it("masks a secret given as --name=value", async () => {
+      const r = await run([
+        "conn",
+        "add",
+        "dev",
+        "--log-api-secret=TYPED-SECRET-2",
+        "-c",
+        "x.yaml",
+      ]);
+      expect(r.err).toMatch(
+        /try: {2}plog conn add dev --log-api-secret=<secret> --from-file x\.yaml/,
+      );
+      expect(r.err).not.toContain("TYPED-SECRET-2");
+    });
+
+    it("leaves other unknown options to the usual message", async () => {
+      const r = await run(["conn", "add", "dev", "--platfrom", "x"]);
+      expect(r.err).toMatch(/unknown option '--platfrom' \(did you mean --platform\?\)/);
+    });
+  });
+
   it("a value outside the choices is a usage error", async () => {
     const r = await run(["search", "dev", "-c", "am-core", "--since", "1h", "--level", "fatal"]);
     expect(r.code).toBe(2);

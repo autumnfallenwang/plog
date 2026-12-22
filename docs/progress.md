@@ -6,6 +6,12 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-21
 
+- **M3 reviewed against pctl's code** (`cli/conn.py`, `services/conn/conn_service.py`, `core/conn/conn_manager.py` and `conn_models.py`, `services/token/token_service.py`, `core/http_client.py`, `core/config.py`). Same as pctl: the assertion and grant, `sa_jwk` over `sa_jwk_file`, the source list call, delete's confirmation, an owner-only file written through a temporary file. Better than pctl, kept (now in [background.md](background.md#where-each-finding-went)): a damaged profile file is refused, where pctl reads it as empty and the next save wipes every other profile; YAML values stay text; a source list without `result` is an error; profiles are saved only after their checks. Decided:
+  - **User-Agent `plog/<version>`** on every request (pctl sends `pctl/0.1.0`), so the tenant's access logs can tell plog apart.
+  - **Proxies: a hint, no proxy code.** pctl's httpx follows `HTTPS_PROXY`; Node's `fetch` doesn't (tested on 22.12 and 26 with a local proxy that records `CONNECT`: 26 follows it with `NODE_USE_ENV_PROXY=1`, 22.12 never). A request that fails at the network level while a proxy variable is set now says so; `plog help config` explains; plan Q10 for the binaries.
+  - **pctl's option names point to plog's:** `conn add -c`/`--config` → `--from-file`, `--admin-*` dropped with the reason; the suggested command fixes every pctl name on the line and masks secret values (options marked `secret`). The help lint checks each mapping points at a real option.
+  - **No `--from-pctl` import:** plog and pctl stay separate ([ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)).
+  - Found on the way: `plog` on this machine's PATH is ppp's log viewer (`/usr/bin/plog`), so `plog conn list` ran `tail`; ours isn't installed yet (plan Q9, M7).
 - **Scopes enforced, checked live** on the sandbox tenant (23 requests: 5 token grants from `plog token get --scopes`, 18 read-only GETs; only status codes and field names kept, never a body's values). Each token, and no token as a control, against one endpoint per API: AM (`alpha` realm's script list, one entry), IDM (`/openidm/config`), ESV (`/environment/variables`, one entry).
 
   | token | AM | IDM | ESV |

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/core/exit";
 import { send } from "../../src/core/http";
+import { VERSION } from "../../src/version";
 import { fakeTenant, PLATFORM } from "../fixtures/tenant";
 import { memoryIo } from "../helpers";
 
@@ -23,6 +24,34 @@ describe("send (every request plog makes)", () => {
     expect(reply.status).toBe(401); // no key: the request got through
     expect(io.waits).toEqual([5000, 60000]);
     expect(io.stderr).toMatch(/429 in \d+ ms\n {2}retrying in 5 s/);
+  });
+
+  it("sends plog's User-Agent, so the tenant's access logs can tell plog apart", async () => {
+    const tenant = fakeTenant();
+    await get(memoryIo({}, { fetch: tenant.fetch }));
+    expect(tenant.requests[0]?.headers["user-agent"]).toBe(`plog/${VERSION}`);
+  });
+
+  it("says when a proxy variable is set that Node's fetch didn't use", async () => {
+    const tenant = fakeTenant();
+    const io = memoryIo({ HTTPS_PROXY: "http://proxy.example.com:3128" }, { fetch: tenant.fetch });
+    const e = await get(io, "https://nowhere.example.com/monitoring/logs/sources").catch((x) => x);
+    expect(e.why).toMatch(
+      /^HTTPS_PROXY is set, but plog didn't go through it: .*NODE_USE_ENV_PROXY=1/,
+    );
+    // Not when NODE_USE_ENV_PROXY=1 is set (the proxy was used), nor for an HTTP answer.
+    const used = memoryIo(
+      { HTTPS_PROXY: "http://proxy.example.com:3128", NODE_USE_ENV_PROXY: "1" },
+      { fetch: tenant.fetch },
+    );
+    const e2 = await get(used, "https://nowhere.example.com/x").catch((x) => x);
+    expect(e2.why).toMatch(/platform URL/);
+    const busy = fakeTenant({
+      failures: [{ path: "/monitoring/logs/sources", status: 503, times: 9 }],
+    });
+    const io3 = memoryIo({ HTTPS_PROXY: "http://proxy.example.com:3128" }, { fetch: busy.fetch });
+    const e3 = await get(io3).catch((x) => x);
+    expect(e3.why).not.toMatch(/HTTPS_PROXY/);
   });
 
   it("doesn't retry a host that doesn't exist, and says to check the platform", async () => {

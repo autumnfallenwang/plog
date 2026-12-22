@@ -93,6 +93,11 @@ describe("help lint", () => {
     ["an unknown topic", { seeAlso: ["plog help nothing"] }, /no topic/],
     ["a summary in sentence case", { summary: "Do a thing." }, /lower case/],
     ["no run and no milestone", { milestone: undefined }, /run function, or the milestone/],
+    [
+      "a pctl name pointing at no option",
+      { pctlNames: { "--days": { plog: "--sinse", why: "renamed" } } },
+      /points at --sinse, which isn't an option/,
+    ],
   ])("catches %s", (_, patch, problem) => {
     expect(lint(patch).join("\n")).toMatch(problem);
   });

@@ -16,7 +16,9 @@ Not carried over: pctl's `--admin-username` and `--admin-password` (plog never s
 ## Alternatives considered
 
 - **New option names**: no benefit, and it breaks habits.
+- **Importing a profile straight from pctl's `~/.pctl/connections.json`** (`conn add --from-pctl <profile>`): rejected in the M3 review (2026-12-21). plog and pctl stay separate: plog reads a pctl file only when given one with `--from-file`.
 
 ## Consequences
 
 - Easy to move from pctl; the config itself is separate ([ADR 0001](0001-new-log-only-cli.md)).
+- A pctl option name that plog changed or dropped (`conn add -c`/`--config`, `--admin-username`, `--admin-password`) gets an error naming plog's option and the fixed command, with secret values masked; `search` and `tail` add pctl's names for theirs (`--days`, `-l`, `--component`) in M4 and M5.

@@ -40,6 +40,7 @@ const add: CommandSpec = {
       description: "Log API secret. Or leave it out and set PLOG_<NAME>_LOG_API_SECRET instead.",
       type: "string",
       default: null,
+      secret: true,
     },
     {
       flags: "--sa-id <id>",
@@ -59,6 +60,7 @@ const add: CommandSpec = {
         "The private key as a JWK JSON string. Prefer --sa-jwk-file: a command line is kept in shell history.",
       type: "json",
       default: null,
+      secret: true,
     },
     {
       flags: "--description <text>",
@@ -134,6 +136,12 @@ const add: CommandSpec = {
     "A secret given by option or file is saved in the profile. One given only by its PLOG_<NAME>_… variable is not: set the variable whenever plog uses the profile.",
   ],
   seeAlso: ["plog conn validate", "plog conn list", "plog help config"],
+  pctlNames: {
+    "-c": { plog: "--from-file", why: "-c means --source in plog's log commands" },
+    "--config": { plog: "--from-file", why: "-c means --source in plog's log commands" },
+    "--admin-username": { why: "plog never stores admin passwords" },
+    "--admin-password": { why: "plog never stores admin passwords" },
+  },
   run: runAdd,
 };
 

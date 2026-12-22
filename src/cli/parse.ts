@@ -36,11 +36,83 @@ export function parseCommand(spec: CommandSpec, argv: readonly string[]): Parsed
   try {
     cmd.parse([...argv], { from: "user" });
   } catch (e) {
-    if (e instanceof CommanderError) throw fromCommander(e, name);
+    if (e instanceof CommanderError) throw pctlName(e, spec, argv) ?? fromCommander(e, name);
     throw e;
   }
   if (!parsed) throw new Error(`${name}: commander did not call the action`);
   return parsed;
+}
+
+/** A word as the shell would need it: quoted when it holds anything beyond plain characters. */
+export function shellWord(word: string): string {
+  return /^[\w./:@%+=,<>-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * argv as a command line, with the values of secret options replaced by their placeholder
+ * (`--log-api-secret <secret>`), so a suggested command never repeats a secret.
+ */
+function commandLine(spec: CommandSpec, argv: readonly string[]): string {
+  const secrets = new Map<string, string>();
+  for (const o of spec.options) {
+    if (!o.secret) continue;
+    const placeholder = o.flags.match(/<[^>]+>/)?.[0] ?? "<secret>";
+    for (const f of o.flags.split(/[ ,]+/).filter((w) => w.startsWith("-"))) {
+      secrets.set(f, placeholder);
+    }
+  }
+  const words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i] as string;
+    const [flag, inline] = word.split(/=(.*)/s);
+    const placeholder = secrets.get(flag as string);
+    if (placeholder && inline !== undefined) words.push(`${flag}=${placeholder}`);
+    else if (placeholder) {
+      words.push(word);
+      if (i + 1 < argv.length) {
+        words.push(placeholder);
+        i++;
+      }
+    } else words.push(shellWord(word));
+  }
+  return [`plog ${spec.path.join(" ")}`, ...words].join(" ");
+}
+
+/**
+ * An unknown option that is pctl's name for one of plog's, or one plog dropped. The suggested
+ * command fixes every pctl name on the line at once, not only the one commander stopped at.
+ */
+function pctlName(
+  e: CommanderError,
+  spec: CommandSpec,
+  argv: readonly string[],
+): UsageError | undefined {
+  const names = spec.pctlNames;
+  if (e.code !== "commander.unknownOption" || !names) return undefined;
+  const typed = e.message.match(/unknown option '([^']+)'/)?.[1]?.split("=")[0];
+  const first = typed ? names[typed] : undefined;
+  if (!typed || !first) return undefined;
+  const fixed: string[] = [];
+  const whys: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i] as string;
+    const [flag = word, inline] = word.split(/=(.*)/s);
+    const known = names[flag];
+    if (!known) {
+      fixed.push(word);
+      continue;
+    }
+    if (!whys.includes(known.why)) whys.push(known.why);
+    if (known.plog) fixed.push(inline === undefined ? known.plog : `${known.plog}=${inline}`);
+    else if (inline === undefined && i + 1 < argv.length && !argv[i + 1]?.startsWith("-")) i++;
+  }
+  return new UsageError({
+    message: first.plog
+      ? `unknown option '${typed}': that's pctl's name; plog calls it ${first.plog}.`
+      : `pctl's ${typed} isn't in plog.`,
+    why: whys.map((w) => `${w}.`).join(" "),
+    tries: [commandLine(spec, fixed)],
+  });
 }
 
 /** Turns commander's message into a plog usage error that points at the command's help. */

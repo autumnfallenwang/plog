@@ -57,7 +57,14 @@ FROM PCTL
 conn add --from-file reads a pctl connection file unchanged: platform, sa_id, sa_jwk or
 sa_jwk_file (relative to the file), log_api_key, log_api_secret, description. Options on the
 command line win over the file. admin_username and admin_password are ignored with a warning:
-plog never stores admin passwords.
+plog never stores admin passwords. pctl's own option names that plog changed (conn add -c and
+--config) get an error that names plog's option and shows the fixed command.
+
+PROXIES
+plog calls the tenant with Node's built-in fetch, which ignores HTTPS_PROXY and HTTP_PROXY (pctl's
+HTTP library follows them). On a newer Node, also set NODE_USE_ENV_PROXY=1; Node 22.12 has no such
+switch. A request that fails while a proxy variable is set says so. Every request carries the
+User-Agent plog/<version>, so the tenant's own access logs can tell plog's requests apart.
 
 EXAMPLES
   plog conn add dev --platform <url> --log-api-key <key-id> --log-api-secret <secret>

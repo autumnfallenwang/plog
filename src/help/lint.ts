@@ -69,6 +69,17 @@ function lintCommand(
   }
   if (cmd.run && cmd.milestone) p("is built: drop its milestone");
 
+  // pctl's names: each points at one of this command's options, and none is also plog's.
+  const flags = new Set(
+    cmd.options.flatMap((o) => o.flags.split(/[ ,]+/).filter((w) => w.startsWith("-"))),
+  );
+  for (const [name, known] of Object.entries(cmd.pctlNames ?? {})) {
+    if (flags.has(name)) p(`pctl name ${name} is also one of plog's options`);
+    if (known.plog && !flags.has(known.plog))
+      p(`pctl name ${name} points at ${known.plog}, which isn't an option`);
+    if (/\.$/.test(known.why)) p(`pctl name ${name}: why must not end with a period`);
+  }
+
   // Examples: 3+ at the first level, each running this command, none naming a real tenant.
   const first = cmd.examples.filter((e) => (e.level ?? 1) === 1);
   if (first.length < 3) p(`needs 3 or more examples at -h (has ${first.length})`);

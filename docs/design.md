@@ -44,6 +44,8 @@ One profile per environment; at least one credential type.
 | `sa_id`, `sa_jwk` | `token` | service account; kept for current `token` use and future features |
 | `description` | – | free text |
 
+Requests carry `User-Agent: plog/<version>`, so a tenant's own access logs can tell plog's requests from other readers'. Node's `fetch` ignores `HTTPS_PROXY`/`HTTP_PROXY` unless `NODE_USE_ENV_PROXY=1` is set (Node 22.12 can't at all); a request that fails while a proxy variable is set says so (plan Q10).
+
 Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). No command prints a stored secret, not even in part: `conn show` says only where each one comes from (the file or a variable).
 
 ## v0.1 commands

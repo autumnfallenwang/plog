@@ -40,6 +40,8 @@ All accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review 
 | Q5 | Which loggers go in plog's own noise list (from observed noise, not inherited), and the format of `noise.json` | M4 |
 | Q6 | Which sources carry JSON and which text payloads (is `am-core` JSON with `/payload/level`?); where the level sits in text lines; what `co` does on a JSON payload. Decides the `--level` filter per source | M4 live check |
 | Q7 | Do comma-joined sources work on `/monitoring/logs`, and how does one request filter sources of both payload kinds? Otherwise one request per source, `covered` per source | M4 live check |
+| Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
+| Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M7 |
 | Q8 | What a split large entry looks like (to recognise fragments); must `beginTime`/`endTime` be sent without milliseconds? | M4 live check |
 
 Q1 (the npm name) was decided in [ADR 0017](adr/0017-package-name.md).

@@ -1,3 +1,4 @@
+import { VERSION } from "../version";
 import { ApiError } from "./exit";
 import type { Io } from "./io";
 import { parseJsonQuietly } from "./json";
@@ -79,6 +80,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const host = new URL(req.url).host;
   let last = "";
+  let network = false;
   for (let attempt = 1; attempt <= tries; attempt++) {
     if (options.verbose) io.err(`${req.method} ${show(req.url)}\n`);
     const started = performance.now();
@@ -88,6 +90,8 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
         method: req.method,
         headers: {
           accept: "application/json",
+          // So the tenant's own access logs can tell plog's requests from other readers'.
+          "user-agent": `plog/${VERSION}`,
           ...(req.form ? { "content-type": "application/x-www-form-urlencoded" } : {}),
           ...req.headers,
         },
@@ -97,6 +101,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
     } catch (e) {
       const { reason, retry } = networkReason(e);
       last = reason;
+      network = true;
       if (options.verbose) io.err(`  failed: ${reason}\n`);
       if (!retry) break;
       if (attempt < tries) await pause(io, attempt, undefined, options.verbose);
@@ -107,6 +112,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
     if (options.verbose) io.err(`  ${res.status} in ${ms} ms\n`);
     if (retryable(res.status)) {
       last = `HTTP ${res.status}`;
+      network = false;
       if (attempt < tries) await pause(io, attempt, res.headers, options.verbose);
       continue;
     }
@@ -118,13 +124,26 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
       json: parsed.ok ? parsed.value : undefined,
     };
   }
+  const proxy = network ? unusedProxy(io.env) : undefined;
   throw new ApiError({
     message: `couldn't get ${options.what} from ${host}: ${last.replace(/\.$/, "")}.`,
-    why:
-      last === "host not found"
+    why: proxy
+      ? `${proxy} is set, but plog didn't go through it: Node's fetch ignores proxy variables unless NODE_USE_ENV_PROXY=1 is also set, which newer Node versions support (22.12 doesn't). See: plog help config`
+      : last === "host not found"
         ? "Check the platform URL in the profile (plog conn show <name>) and your network."
         : `plog tried ${tries} times with backoff; the tenant or the network may be down, or other readers are using up the rate limit.`,
   });
+}
+
+/**
+ * A proxy variable that is set while Node's fetch won't use it. httpx (pctl) follows these by
+ * default; Node's fetch follows them only with NODE_USE_ENV_PROXY=1 (Node 22.12 can't at all).
+ */
+function unusedProxy(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  if (env.NODE_USE_ENV_PROXY === "1") return undefined;
+  return ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].find(
+    (v) => env[v],
+  );
 }
 
 async function pause(
