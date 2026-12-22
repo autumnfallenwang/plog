@@ -6,6 +6,8 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **`0.1.0-rc.1` prepared,** for the one publish by hand that npm needs before it can trust the pipeline. On GitHub the `release` environment now asks for a reviewer, and nobody can move or delete a `v*` tag.
+
 - **M11, the first release: built and tried on Linux, nothing published** ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)).
   - **npm and the release page from one tag.** `release.yml` tests on three systems, builds each file once, installs and runs those files on each system, and waits for a person before it publishes. Started by hand it's a rehearsal.
   - **The single programs** (Bun 1.4.5, five systems, 40 to 55 MB to download) carry the skill. Found while trying them: Bun's default runs code named in a `bunfig.toml` in the current folder and reads its `.env`; both are off now, and a test plants them.

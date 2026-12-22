@@ -2,8 +2,8 @@
 name: plog
 description: Answers questions about what happened in a PingOne Advanced Identity Cloud (PAIC, formerly ForgeRock Identity Cloud) tenant from its AM and IDM logs, with the plog command line. Use it for failed logins or journeys, errors, outages, slow or failed requests, a transaction id, config or ESV changes, restarts, and for watching logs during a test or deployment. Also for sending PAIC logs to Elasticsearch or Loki. Not for changing a tenant - plog only reads.
 metadata:
-  plog-version: "0.1.0-dev"
-  plog-digest: "2c4840a7cef8c7d1"
+  plog-version: "0.1.0-rc.1"
+  plog-digest: "249ae8bd173fcef5"
 ---
 
 # plog: PAIC logs

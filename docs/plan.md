@@ -135,7 +135,7 @@ What an installed plog must not get wrong, found by reading the needs, the desig
 Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)):
 
 - ✅ `release.yml`, the five single programs with the skill inside, install scripts, checksums, the 0.1.0 changelog; proxies and network errors that read the same in both.
-- ⬜ On GitHub: the `release` environment with a reviewer, and protection for `v*` tags.
+- ✅ On GitHub: the `release` environment with a reviewer, and a rule that nobody can move or delete a `v*` tag.
 - ✅ A rehearsal of the pipeline on Linux, macOS and Windows: the finished files install and run on all five systems ([progress](progress.md#2026-12-22)).
 - ⬜ `0.1.0-rc.1` to npm by hand, npm told to trust `release.yml`, then `0.1.0-rc.2` through the pipeline.
 - ⬜ Both installs tried by a person, then `v0.1.0`, with the date in the changelog and the README's status line up to date.
