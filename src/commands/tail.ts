@@ -2,6 +2,7 @@ import { ExitCode } from "../core/exit";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
 import { connArg, levelOption, queryOption, sourceOption } from "./log-options";
+import { runTail } from "./tail-actions";
 
 export const tail: CommandSpec = {
   kind: "command",
@@ -11,7 +12,7 @@ export const tail: CommandSpec = {
   description:
     "Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.",
   usage:
-    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--echo [--no-mask]]",
+    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--echo [--no-mask]]",
   needs: "log API key",
   args: [connArg],
   options: [
@@ -33,7 +34,13 @@ export const tail: CommandSpec = {
     {
       flags: "--echo",
       description:
-        "Print the events on stdout as they arrive, for a person watching, instead of a progress line a minute.",
+        "Print the events on stdout as they arrive (masked unless --no-mask); the summary then goes to stderr.",
+      type: "boolean",
+    },
+    {
+      flags: "--split-noise",
+      description:
+        "Move events from the noise list's loggers into noise.jsonl beside the events file (<out>.noise.jsonl). Off by default: every event is kept as returned.",
       type: "boolean",
     },
     {
@@ -65,15 +72,31 @@ export const tail: CommandSpec = {
   ],
   output: {
     stdout:
-      "one progress line a minute (events per source, duplicates dropped), or the events with --echo; then one JSON summary",
-    files: "<out>: one event per line as returned, de-duplicated",
+      "one JSON summary when it stops; with --echo, the events as they arrive instead (one per line), and the summary goes to stderr. A progress line a minute goes to stderr",
+    files:
+      "<out>: one event per line exactly as the tenant sent it; an event the endpoint sends twice is written once",
     fields: [
       { name: "command, conn, sources", description: "what was run" },
-      { name: "events", description: "events written, per source" },
+      {
+        name: "filters",
+        description: "{query, level, split_noise}: what the tenant was asked for",
+      },
+      { name: "events", description: "events written, per source (the event's own source field)" },
+      { name: "total", description: "events written" },
       { name: "duplicates", description: "re-sent events dropped" },
+      { name: "noise", description: "with --split-noise, {events, file}; otherwise null" },
       { name: "errors", description: "API and network errors survived" },
-      { name: "gaps", description: "spans when polling fell behind and events may be missing" },
+      {
+        name: "gaps",
+        description:
+          "{from, to, why}: spans when polls failed for over a minute, or a poll came back full, so events may be missing",
+      },
+      {
+        name: "polls, requests, rate_limit_waits",
+        description: "tail calls, HTTP requests, pauses for the rate limit",
+      },
       { name: "seconds", description: "how long it ran" },
+      { name: "stopped_by", description: "duration, interrupt (Ctrl-C) or errors" },
       { name: "file", description: "path of the JSONL file" },
     ],
   },
@@ -88,7 +111,25 @@ export const tail: CommandSpec = {
     "Events reach the API 1–3 minutes late: keep tailing 3 minutes after the thing you're watching ends.",
     "Run one tail per environment: the 60 requests a minute are shared with every other reader (see: plog help rate-limits).",
     "The endpoint re-sends batches; plog drops the duplicates and counts them.",
+    "It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits 4.",
+    "The first poll returns about the last 15 s, so the file starts a little before the command.",
   ],
   seeAlso: ["plog search", "plog help rate-limits", "plog help time"],
-  milestone: "M5",
+  pctlNames: {
+    "--component": { plog: "--source", why: "plog calls a log source a source (-c is the same)" },
+    "-l": {
+      plog: "--level",
+      why: "plog names levels: pctl's -l 1 was meant as errors but kept warnings too",
+      values: { "1": "error", "2": "info", "3": "debug", "4": "all" },
+    },
+    "--log-level": {
+      plog: "--level",
+      why: "plog names levels: pctl's -l 1 was meant as errors but kept warnings too",
+      values: { "1": "error", "2": "info", "3": "debug", "4": "all" },
+    },
+    "--no-default-noise-filter": {
+      why: "plog keeps every event by default; --split-noise moves the noise list's loggers to noise.jsonl",
+    },
+  },
+  run: runTail,
 };

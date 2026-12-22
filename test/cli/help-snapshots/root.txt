@@ -10,8 +10,8 @@ SETUP
   skill   the agent skill that ships with plog, for Claude Code and Codex [not built yet: M6]
 
 LOGS
-  search  fetch matching log events to a file and print a JSON summary [not built yet: M4]
-  tail    stream live log events to a file, de-duplicated [not built yet: M5]
+  search  fetch matching log events to a file and print a JSON summary
+  tail    stream live log events to a file, de-duplicated
 
 HELP
   help    explain a topic or a command
@@ -22,16 +22,12 @@ START HERE
   plog search dev -c am-core --level error --since 30m
 
 TOPICS (plog help <topic>)
-  sources      every log source: what it holds, JSON or text payloads, typical noise [not written
-               yet: M4]
-  filters      _queryFilter on PAIC logs: operators, the leading /, case-insensitive co, text vs
-               JSON payloads, split entries [not written yet: M4]
-  time         --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag [not
-               written yet: M4]
-  output       the JSON summary field by field, the files, masking [not written yet: M4]
+  sources      every log source: what it holds, JSON or text payloads, typical noise
+  filters      _queryFilter on PAIC logs: operators, case, levels, split entries, noise
+  time         --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag
+  output       the JSON summary field by field, the files, masking
   exit-codes   what each exit code means and what to do
-  rate-limits  60 requests a minute per environment, shared by every reader; pacing; one tail [not
-               written yet: M4]
+  rate-limits  the 60 requests a minute every reader shares; pacing; one tail
   config       plog's folder, profiles, secret variables, log key vs service account
   agents       how coding agents should use plog, and plog skill install [not written yet: M6]
 

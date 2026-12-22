@@ -67,7 +67,11 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | ELK tail: stops on first error, no de-duplication, no 429 handling | `tail` de-duplicates, survives 429s and network errors | v0.1 (M5) |
 | Bursting until 429 | pacing from `X-RateLimit-*` headers ([design](design.md#search)) | v0.1 (M4) |
 | `-c` silently defaults to `idm-config` | `-c` required, checked against the tenant's source list (cached per profile) | v0.1 (M4) |
-| Noise list copied from another tool | plog's own list from observed noise, editable ([ADR 0008](adr/0008-filter-on-the-tenant.md), plan Q5) | v0.1 (M4) |
+| Noise list copied from another tool, always on, dropping events | off by default; `--split-noise` moves (never drops) pctl's and frodo's list plus loggers observed flooding a debug tenant into `noise.jsonl`, counted; `noise.json` edits it ([ADR 0008](adr/0008-filter-on-the-tenant.md), [research](research/pctl-log-code.md)) | v0.1 (M4) |
+| `--txid` also re-checked after download on `payload.transactionId`, dropping events that keep the id elsewhere | sent to the tenant only | v0.1 (M4) |
+| A time with an offset (`-05:00`) broken by an appended `.000Z`; a time without a zone taken as UTC | a zone required, offsets converted ([ADR 0018](adr/0018-time-input.md)) | v0.1 (M4) |
+| Only a 429 retried, with fixed waits; any other error lost the whole search | waits for the announced reset; 5xx and network errors retried; what was written is kept | v0.1 (M4) |
+| Events re-built and re-serialised (fields reordered, non-ASCII escaped); the default output wrapped them in metadata on stdout | each event's exact text in a file; metadata only in the stdout summary ([ADR 0009](adr/0009-output-contract.md)) | v0.1 (M4) |
 | Case-insensitive `co` matched every logger name (a query pulled 430,000 events) | `plog help filters`; examples per source ([ADR 0014](adr/0014-help-system.md)) | v0.1 |
 | Token scopes hard-coded (no ESV access) | `token get --scopes`, `-f json` shows granted scopes ([ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)) | v0.1 (M3) |
 | `token get -f json` gives no expiry time and doesn't say which scopes were left out | `expires_at` and `missing_scopes` (compared in any order: the tenant reorders them), plus a warning on stderr | v0.1 (M3) |

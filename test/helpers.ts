@@ -21,6 +21,8 @@ export interface TestIo extends Io {
   waits: number[];
   /** Each question io.ask() was given. */
   asked: string[];
+  /** What the command registered for Ctrl-C, so a test can press it. */
+  interrupt?: () => void;
 }
 
 export function memoryIo(env: Record<string, string> = {}, overrides: Partial<Io> = {}): TestIo {
@@ -51,6 +53,12 @@ export function memoryIo(env: Record<string, string> = {}, overrides: Partial<Io
     readStdin: async () => "",
     homedir: "/plog-test-user",
     cwd: "/plog-test-cwd",
+    onInterrupt: (handler) => {
+      io.interrupt = handler;
+      return () => {
+        io.interrupt = undefined;
+      };
+    },
     ...overrides,
   };
   return io;

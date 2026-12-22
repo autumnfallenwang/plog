@@ -37,14 +37,10 @@ All accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review 
 | Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
 | Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before v0.3 |
-| Q5 | Which loggers go in plog's own noise list (from observed noise, not inherited), and the format of `noise.json` | M4 |
-| Q6 | Which sources carry JSON and which text payloads (is `am-core` JSON with `/payload/level`?); where the level sits in text lines; what `co` does on a JSON payload. Decides the `--level` filter per source | M4 live check |
-| Q7 | Do comma-joined sources work on `/monitoring/logs`, and how does one request filter sources of both payload kinds? Otherwise one request per source, `covered` per source | M4 live check |
 | Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
 | Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M7 |
-| Q8 | What a split large entry looks like (to recognise fragments); must `beginTime`/`endTime` be sent without milliseconds? | M4 live check |
 
-Q1 (the npm name) was decided in [ADR 0017](adr/0017-package-name.md).
+Q1 (the npm name) was decided in [ADR 0017](adr/0017-package-name.md). Q5–Q8 were settled by M4's live check ([ADR 0008](adr/0008-filter-on-the-tenant.md#amendment-m4-2026-12-21), [progress](progress.md#2026-12-21)): the noise list (pctl's and frodo's plus 6 observed, used only with `--split-noise`) and `noise.json`'s format; every source is JSON except idm-core, and one `--level` filter covers both kinds; comma-joined sources work in one request; a split fragment is a text event from a JSON source, and milliseconds are accepted.
 
 ---
 
@@ -72,13 +68,13 @@ Profiles in plog's home folder and environment-variable secrets ([ADR 0019](adr/
 
 Built and tested locally on Node 22.12 and 26 (no CI run), and tried against a live sandbox tenant: every `conn` command, `token get`, a refused scope and a refused log key ([progress](progress.md#2026-12-21)).
 
-### M4: search ⬜
+### M4: search ✅
 
-First a live check against a dev tenant that answers Q6–Q8 and records the search fixtures (M3's live check already covered the source list, the token grant and the refusals). Then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
+Built from pctl's search ([what was kept and fixed](research/pctl-log-code.md)), after a live check that answered Q5–Q8. Tested locally (Node 22.12 and 26, no CI run) and against a sandbox and a dev tenant, side by side with pctl ([progress](progress.md#2026-12-21)). The plan was: a live check that answers Q6–Q8; then: windows and time input ([ADR 0018](adr/0018-time-input.md): `--since`, `--from/--to`, 24-hour splitting, retention), tenant-side filters and the `--level` mapping, the source list cache, paging, pacing from rate-limit headers, the 60 s request timeout, page-by-page file output, the JSON summary with its warnings (`recent_window`, `field_filter_split`, `split_entries`, `retention`), truncation reporting, exit codes, noise list; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics. Every pctl trap in [background.md](background.md#what-went-wrong-with-pctl-log) has a test. Tried by hand against a dev tenant.
 
-### M5: tail ⬜
+### M5: tail ✅
 
-One request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in v0.2) and `--echo`, masked by default.
+Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in v0.2) and `--echo`, masked by default.
 
 ### M6: skill ⬜
 

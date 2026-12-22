@@ -1,6 +1,6 @@
 # 0009: Output contract: files, one JSON summary, exit codes
 
-- **Status:** accepted; exit code 1 added by [ADR 0019](0019-shared-options-exit-codes-home.md)
+- **Status:** accepted; exit code 1 added by [ADR 0019](0019-shared-options-exit-codes-home.md); amended 2026-12-21 in M4 (original events, metadata only in the summary)
 - **Date:** 2026-12-21
 
 ## Context
@@ -23,3 +23,11 @@ Agents read command output in a limited context; harnesses keep only an excerpt 
 
 - Every command must report partial results honestly in the summary.
 - Tests check the summary shape and exit codes.
+
+## Amendment (M4, 2026-12-21)
+
+plog's output is read by agents, log shippers and live tails, not by people, so:
+- **The events files are the tenant's events exactly as sent:** each line is the event's original text (no re-serialisation, field reordering or escaping; checked live, byte for byte), and nothing is added, dropped or rewritten unless the user asks (`-q`, `--level`, `--txid` on the tenant; `--max-events`; `--split-noise`). tail writes an event the endpoint sends twice only once, and counts it.
+- **The run's metadata is the stdout summary and nothing else.** plog adds no metadata to events and saves no summary file: an agent reads the summary from the command's output, a script redirects it, and a shipper adds per-event fields itself ([shipping.md](../shipping.md)). pctl's default output wrapped the events in a metadata document; that's not carried over.
+- **stdout is one thing at a time:** the summary, or with `tail --echo` the event stream (the summary then goes to stderr). Progress lines go to stderr.
+

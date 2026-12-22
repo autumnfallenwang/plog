@@ -26,6 +26,12 @@ export interface HttpReply {
   json: unknown;
 }
 
+/** Counted across a run, for the summary: every attempt, and every pause for the rate limit. */
+export interface RequestStats {
+  requests: number;
+  rateLimitWaits: number;
+}
+
 export interface HttpOptions {
   verbose: boolean;
   /** What was being fetched, for messages: "the log source list". */
@@ -33,6 +39,7 @@ export interface HttpOptions {
   /** Total attempts. Default 4 (the first try and three retries). */
   tries?: number;
   timeoutMs?: number;
+  stats?: RequestStats;
 }
 
 export const REQUEST_TIMEOUT_MS = 60_000;
@@ -42,15 +49,23 @@ function retryable(status: number): boolean {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
-/** 1 s, 2 s, 4 s, …; or what the tenant asks for in Retry-After, up to a minute. */
-function waitMs(attempt: number, headers?: Headers): number {
+/**
+ * 1 s, 2 s, 4 s, …; or what the tenant asks for, up to a minute: Retry-After, or for a 429 the
+ * end of the rate-limit window (X-RateLimit-Reset, seconds since 1970). pctl waited a fixed
+ * 4, 8, 16, 32 s on a 429 whatever the headers said.
+ */
+function waitMs(attempt: number, now: number, headers?: Headers, status?: number): number {
   const backoff = 1000 * 2 ** (attempt - 1);
   const after = headers?.get("retry-after");
+  let ms = Number.NaN;
   if (after) {
     const seconds = Number(after);
-    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - Date.now();
-    if (Number.isFinite(ms) && ms > 0) return Math.min(Math.max(ms, backoff), MAX_WAIT_MS);
+    ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(after) - now;
+  } else if (status === 429) {
+    const reset = Number(headers?.get("x-ratelimit-reset"));
+    if (Number.isFinite(reset) && reset > 0) ms = reset * 1000 - now + 1000;
   }
+  if (Number.isFinite(ms) && ms > 0) return Math.min(Math.max(ms, backoff), MAX_WAIT_MS);
   return Math.min(backoff, MAX_WAIT_MS);
 }
 
@@ -83,6 +98,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
   let network = false;
   for (let attempt = 1; attempt <= tries; attempt++) {
     if (options.verbose) io.err(`${req.method} ${show(req.url)}\n`);
+    if (options.stats) options.stats.requests++;
     const started = performance.now();
     let res: Response;
     try {
@@ -104,7 +120,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
       network = true;
       if (options.verbose) io.err(`  failed: ${reason}\n`);
       if (!retry) break;
-      if (attempt < tries) await pause(io, attempt, undefined, options.verbose);
+      if (attempt < tries) await pause(io, attempt, options);
       continue;
     }
     const text = await res.text();
@@ -113,7 +129,7 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
     if (retryable(res.status)) {
       last = `HTTP ${res.status}`;
       network = false;
-      if (attempt < tries) await pause(io, attempt, res.headers, options.verbose);
+      if (attempt < tries) await pause(io, attempt, options, res.headers, res.status);
       continue;
     }
     const parsed = parseJsonQuietly(text);
@@ -149,10 +165,15 @@ function unusedProxy(env: Readonly<Record<string, string | undefined>>): string 
 async function pause(
   io: Io,
   attempt: number,
-  headers: Headers | undefined,
-  verbose: boolean,
+  options: HttpOptions,
+  headers?: Headers,
+  status?: number,
 ): Promise<void> {
-  const ms = waitMs(attempt, headers);
-  if (verbose) io.err(`  retrying in ${Math.round(ms / 100) / 10} s\n`);
+  const ms = waitMs(attempt, io.now().getTime(), headers, status);
+  if (status === 429 && options.stats) options.stats.rateLimitWaits++;
+  if (options.verbose) {
+    const why = status === 429 ? "rate limited: " : "";
+    io.err(`  ${why}retrying in ${Math.round(ms / 100) / 10} s\n`);
+  }
   await io.sleep(ms);
 }

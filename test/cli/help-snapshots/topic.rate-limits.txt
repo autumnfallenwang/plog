@@ -1,3 +1,13 @@
-plog help rate-limits: 60 requests a minute per environment, shared by every reader; pacing; one tail
+plog help rate-limits: the 60 requests a minute every reader shares; pacing; one tail
 
-Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.
+The log API allows 60 requests a minute per environment, and every reader of that environment
+shares them: plog, pctl, frodo, scripts, the admin console, other people. Each answer says how
+many are left (X-RateLimit-Remaining) and when the minute resets (X-RateLimit-Reset).
+
+  - plog waits for the next minute when fewer than 10 are left, so other readers keep a share.
+    The summary counts those pauses (rate_limit_waits); -v shows them.
+  - A 429 means the minute is used up: plog waits until the reset the tenant gives, then retries.
+  - tail polls every 5 s, 12 requests a minute. Run one tail per environment and slice its file,
+    rather than several tails or a search in a loop.
+  - A search over a busy source can take many pages: idm-core can log thousands of lines a
+    second. Filter on the tenant (--level, -q, --txid) and narrow the window first.

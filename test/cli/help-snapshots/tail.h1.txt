@@ -1,10 +1,9 @@
 plog tail: stream live log events to a file, de-duplicated
 Needs: log API key
-Status: not built yet (milestone M5)
 
 USAGE
   plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration
-    <dur>] [--echo [--no-mask]]
+    <dur>] [--split-noise] [--echo [--no-mask]]
 
 DESCRIPTION
   Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep
@@ -24,8 +23,10 @@ OPTIONS
                         tenant]
   -o, --out <file>      The JSONL file to write. [default: ./plog-out/<conn>-tail-<UTC time>.jsonl]
       --duration <dur>  Stop after this long: 10m, 2h. [default: until Ctrl-C]
-      --echo            Print the events on stdout as they arrive, for a person watching, instead of
-                        a progress line a minute.
+      --echo            Print the events on stdout as they arrive (masked unless --no-mask); the
+                        summary then goes to stderr.
+      --split-noise     Move events from the noise list's loggers into noise.jsonl beside the events
+                        file (<out>.noise.jsonl). Off by default: every event is kept as returned.
       --no-mask         With --echo: show tokens, JWTs, emails and Authorization values unmasked.
                         The file always keeps events as returned.
 
@@ -38,9 +39,10 @@ EXAMPLES
   plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq "Login"' --duration 10m
 
 OUTPUT
-  stdout:  one progress line a minute (events per source, duplicates dropped), or the events with
-           --echo; then one JSON summary
-  files:   <out>: one event per line as returned, de-duplicated
+  stdout:  one JSON summary when it stops; with --echo, the events as they arrive instead (one per
+           line), and the summary goes to stderr. A progress line a minute goes to stderr
+  files:   <out>: one event per line exactly as the tenant sent it; an event the endpoint sends
+           twice is written once
 
 EXIT CODES
   0  stopped by --duration or Ctrl-C
@@ -55,6 +57,10 @@ NOTES
   - Run one tail per environment: the 60 requests a minute are shared with every other reader (see:
     plog help rate-limits).
   - The endpoint re-sends batches; plog drops the duplicates and counts them.
+  - It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the
+    tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits
+    4.
+  - The first poll returns about the last 15 s, so the file starts a little before the command.
 
 SEE ALSO
   plog search, plog help rate-limits, plog help time

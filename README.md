@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** v0.1 is being built. `conn` and `token` work (M3); `search`, `tail` and `skill` come next (M4–M6), and their help already describes them. See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** v0.1 is being built. `conn`, `token`, `search` and `tail` work (M3–M5); `skill` comes next (M6), and its help already describes it. See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 

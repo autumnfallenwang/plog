@@ -1,3 +1,29 @@
 plog help output: the JSON summary field by field, the files, masking
 
-Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.
+Events go to files, one per line, each exactly as the tenant sent it (the same bytes; nothing
+dropped, reordered or rewritten unless you ask); stdout gets one short JSON summary. Read the
+summary before concluding anything.
+
+search writes <out>/events.jsonl (default ./plog-out/<conn>-search-<UTC time>/), page by page,
+so a killed search keeps what it had. -o names the folder; an existing events.jsonl in it is
+replaced. The summary:
+
+  window            {from, to}: the window searched, UTC
+  filters           {query, txid, level, split_noise}: query is the whole _queryFilter sent
+  events            events written to events.jsonl
+  noise             with --split-noise, {events, file}: events moved to noise.jsonl; else null
+  pages, requests   pages read, HTTP requests made (retries and the source list included)
+  rate_limit_waits  pauses for the shared rate limit
+  truncated         true when the run stopped early; reason says why
+  covered           {first, last}: timestamps of the first and last event written
+  warnings          retention, recent_window, field_filter_split, split_entries
+  file              the events file
+
+tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a
+progress line a minute (time, events per source, duplicates), then its summary: events per
+source, total, duplicates, noise, errors, gaps, polls, requests, stopped_by, file. An event the
+tail endpoint sends twice, byte for byte, is written once and counted in duplicates.
+
+Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
+credentials, token, secret and password fields, Authorization and Cookie values, emails);
+--no-mask shows them as returned. The files are never masked.

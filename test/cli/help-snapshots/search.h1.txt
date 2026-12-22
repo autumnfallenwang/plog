@@ -1,10 +1,9 @@
 plog search: fetch matching log events to a file and print a JSON summary
 Needs: log API key
-Status: not built yet (milestone M4)
 
 USAGE
   plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>]
-    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]
+    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--split-noise] [--strict]
 
 DESCRIPTION
   Events go to a file page by page, so a killed run keeps what it had; stdout gets one short JSON
@@ -15,26 +14,26 @@ ARGUMENTS
   <conn>  Connection profile with a log API key (see: plog conn list). [required]
 
 OPTIONS
-  -c, --source <list>    Log sources, comma-separated (see: plog help sources). Checked against the
-                         tenant's own list. [required]
-      --since <dur>      Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [required:
-                         one of --since or --from with --to]
-      --from <ts>        Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z, or
-                         2026-12-16T06:05:00-05:00. [required: with --to, unless --since]
-      --to <ts>          Window end, the same format; at most a minute in the future. [required:
-                         with --from, unless --since]
-  -q, --query <filter>   A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
-                         help filters). [filtered on the tenant]
-      --txid <id>        Only events of this transaction (the x-forgerock-transactionid response
-                         header). [filtered on the tenant]
-      --level <name>     Keep this level and the more severe ones: warn keeps warnings and errors.
-                         Values: error | warn | info | debug | all. [default: all] [filtered on the
-                         tenant]
-  -o, --out <dir>        Folder for events.jsonl. [default: ./plog-out/<conn>-search-<UTC time>/]
-      --max-events <n>   Stop after n events; the summary then says "truncated". [default: no cap]
-      --no-noise-filter  Keep events from plog's list of noisy loggers (the only filter applied
-                         after download).
-      --strict           Exit 5 instead of 0 when the result is truncated.
+  -c, --source <list>   Log sources, comma-separated (see: plog help sources). Checked against the
+                        tenant's own list. [required]
+      --since <dur>     Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [required:
+                        one of --since or --from with --to]
+      --from <ts>       Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z, or
+                        2026-12-16T06:05:00-05:00. [required: with --to, unless --since]
+      --to <ts>         Window end, the same format; at most a minute in the future. [required: with
+                        --from, unless --since]
+  -q, --query <filter>  A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
+                        help filters). [filtered on the tenant]
+      --txid <id>       Only events of this transaction (the x-forgerock-transactionid response
+                        header). [filtered on the tenant]
+      --level <name>    Keep this level and the more severe ones: warn keeps warnings and errors.
+                        Values: error | warn | info | debug | all. [default: all] [filtered on the
+                        tenant]
+  -o, --out <dir>       Folder for events.jsonl. [default: ./plog-out/<conn>-search-<UTC time>/]
+      --max-events <n>  Stop after n events; the summary then says "truncated". [default: no cap]
+      --split-noise     Move events from the noise list's loggers into noise.jsonl beside the events
+                        file. Off by default: every event is kept as returned.
+      --strict          Exit 5 instead of 0 when the result is truncated.
 
 EXAMPLES
   # Errors in am-core in the last 30 minutes
@@ -49,7 +48,8 @@ EXAMPLES
 OUTPUT
   stdout:  one JSON summary: window, sources, filters, events, truncated, covered, warnings, file
            (see: plog help output)
-  files:   <out>/events.jsonl, one event per line as returned, written as pages arrive
+  files:   <out>/events.jsonl, one event per line exactly as the tenant sent it, written as pages
+           arrive; with --split-noise also <out>/noise.jsonl
 
 EXIT CODES
   0  done (also when 0 events or truncated)
@@ -70,6 +70,10 @@ NOTES
     ignores case.
   - A field filter misses large events the tenant split into two text entries; the
     field_filter_split warning shows the "or /payload co" form that catches them.
+  - --level is one tenant-side filter for every source: /payload/level, environment-access's
+    /payload/severity, and idm-core text lines that start with the level. It leaves out lines
+    without one, such as idm-core's header and stack-trace lines; --level all keeps them.
+  - Several sources go in one request, so pages and covered span them all, oldest first.
 
 SEE ALSO
   plog tail, plog help filters, plog help sources, plog help time, plog help output

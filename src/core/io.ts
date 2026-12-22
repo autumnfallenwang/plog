@@ -27,6 +27,8 @@ export interface Io {
   homedir: string;
   /** The working folder, for relative paths. */
   cwd: string;
+  /** Calls `handler` on Ctrl-C (or SIGTERM) instead of exiting; returns the undo. */
+  onInterrupt(handler: () => void): () => void;
 }
 
 export function processIo(): Io {
@@ -57,6 +59,15 @@ export function processIo(): Io {
     },
     homedir: homedir(),
     cwd: process.cwd(),
+    onInterrupt: (handler) => {
+      const h = () => handler();
+      process.on("SIGINT", h);
+      process.on("SIGTERM", h);
+      return () => {
+        process.off("SIGINT", h);
+        process.off("SIGTERM", h);
+      };
+    },
   };
 }
 

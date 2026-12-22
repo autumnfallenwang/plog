@@ -47,6 +47,10 @@ export interface PctlName {
   plog?: string;
   /** Why plog's name differs, or why the option is gone. One sentence, no final period. */
   why: string;
+  /** pctl's values that plog spells differently: `-l 1` → `--level error`. */
+  values?: Readonly<Record<string, string>>;
+  /** A unit to add to a bare number: `--days 7` → `--since 7d`. */
+  unit?: string;
 }
 
 export interface ArgSpec {

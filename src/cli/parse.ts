@@ -45,7 +45,7 @@ export function parseCommand(spec: CommandSpec, argv: readonly string[]): Parsed
 
 /** A word as the shell would need it: quoted when it holds anything beyond plain characters. */
 export function shellWord(word: string): string {
-  return /^[\w./:@%+=,<>-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+  return /^[\w./:@%+=,-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 /**
@@ -103,8 +103,15 @@ function pctlName(
       continue;
     }
     if (!whys.includes(known.why)) whys.push(known.why);
-    if (known.plog) fixed.push(inline === undefined ? known.plog : `${known.plog}=${inline}`);
-    else if (inline === undefined && i + 1 < argv.length && !argv[i + 1]?.startsWith("-")) i++;
+    const takesValue = inline === undefined && i + 1 < argv.length && !argv[i + 1]?.startsWith("-");
+    if (known.plog) {
+      const convert = (v: string) =>
+        known.values?.[v] ?? (known.unit && /^\d+$/.test(v) ? `${v}${known.unit}` : v);
+      if (inline !== undefined) fixed.push(`${known.plog}=${convert(inline)}`);
+      else if (takesValue && (known.values || known.unit)) {
+        fixed.push(known.plog, convert(argv[++i] as string));
+      } else fixed.push(known.plog);
+    } else if (takesValue) i++;
   }
   return new UsageError({
     message: first.plog

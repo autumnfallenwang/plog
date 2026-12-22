@@ -1,3 +1,23 @@
 plog help time: --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag
 
-Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.
+search covers one window, never a default one: --since 30m (ending now; s, m, h or d, at
+most 30d), or --from and --to together. Both forms at once, or only one of --from and --to, is an
+error, not a choice plog makes for you.
+
+  --from 2026-12-16T11:05:00Z --to 2026-12-16T12:00:00Z            UTC
+  --from 2026-12-16T06:05:00-05:00 --to 2026-12-16T07:00:00-05:00  an offset, converted to UTC
+
+A time needs a zone: a date alone, or a time without Z or an offset, is refused with the same
+time written in UTC. --to may be at most a minute ahead of this machine's clock. The summary
+shows the window in UTC; -v also shows it in local time.
+
+  - Windows over 24 hours are split into 24-hour requests, oldest first.
+  - The tenant keeps logs 30 days; older parts are skipped and reported (the retention warning).
+  - Events reach the API 1 to 3 minutes late, so a window ending now may be incomplete: every
+    --since search carries a recent_window warning. That is expected.
+  - Results come oldest first: if a search stops early, the newest events are the ones missing.
+
+EXAMPLES
+  plog search prod -c am-core --since 30m
+  plog search prod -c am-core --from 2026-12-16T11:00:00Z --to 2026-12-16T12:00:00Z
+  plog tail dev -c am-core --duration 23m

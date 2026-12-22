@@ -23,7 +23,7 @@ describe("send (every request plog makes)", () => {
     const reply = await get(io);
     expect(reply.status).toBe(401); // no key: the request got through
     expect(io.waits).toEqual([5000, 60000]);
-    expect(io.stderr).toMatch(/429 in \d+ ms\n {2}retrying in 5 s/);
+    expect(io.stderr).toMatch(/429 in \d+ ms\n {2}rate limited: retrying in 5 s/);
   });
 
   it("sends plog's User-Agent, so the tenant's access logs can tell plog apart", async () => {

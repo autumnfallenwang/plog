@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allCommands } from "../../src/commands/index";
+import { amCore, series } from "../fixtures/logs";
 import {
   fakeTenant,
   LOG_KEY_ID,
@@ -10,7 +11,20 @@ import {
   signedToken,
   TOKEN_ENDPOINT,
 } from "../fixtures/tenant";
+import { TEST_NOW } from "../helpers";
 import { useHarness } from "./harness";
+
+/** A clock that moves when plog sleeps, so tail's --duration passes. */
+function clock() {
+  let t = Date.parse(TEST_NOW);
+  return {
+    now: () => new Date(t),
+    sleep: async (ms: number) => {
+      t += ms;
+    },
+  };
+}
+const events = series(3, (t) => amCore(t, "INFO"));
 
 const h = useHarness();
 
@@ -46,6 +60,8 @@ function scenario(keyFile: string): Array<[string[], boolean]> {
     [["token", "get", "dev", "-f", "json"], true],
     [["token", "decode", token], false],
     [["token", "validate", token], false],
+    [["search", "dev", "-c", "am-core", "--since", "1h"], false],
+    [["tail", "dev", "-c", "am-core", "--duration", "6s"], false],
     [["conn", "delete", "dev", "--force"], false],
   ];
 }
@@ -55,15 +71,15 @@ describe("safety (ADR 0003, design principle 2)", () => {
     const built = allCommands()
       .filter((c) => c.run)
       .map((c) => c.path.join(" "));
-    const covered = new Set(scenario("k").map(([argv]) => argv.slice(0, 2).join(" ")));
-    expect(built.filter((c) => !covered.has(c))).toEqual([]);
+    const runs = scenario("k").map(([argv]) => argv.join(" "));
+    expect(built.filter((c) => !runs.some((r) => r === c || r.startsWith(`${c} `)))).toEqual([]);
   });
 
   it("every request is a GET, except the service-account token grant", async () => {
-    const tenant = fakeTenant();
+    const tenant = fakeTenant({ events, tail: [events] });
     const key = h.write("sa-key.json", JSON.stringify(SA_JWK));
     for (const [argv] of scenario(key)) {
-      const r = await h.plog([...argv, "-v"], { tenant });
+      const r = await h.plog([...argv, "-v"], { tenant, io: clock() });
       expect(r.code, `${argv.join(" ")}\n${r.err}`).toBe(0);
     }
     expect(tenant.requests.length).toBeGreaterThan(0);
@@ -73,11 +89,11 @@ describe("safety (ADR 0003, design principle 2)", () => {
   });
 
   it("no stored secret appears in any output, even with -v", async () => {
-    const tenant = fakeTenant();
+    const tenant = fakeTenant({ events, tail: [events] });
     const key = h.write("sa-key.json", JSON.stringify(SA_JWK));
     const secrets = [LOG_SECRET, SA_JWK.d, SA_JWK.p, SA_JWK.q] as string[];
     for (const [argv, tokenOnStdout] of scenario(key)) {
-      const r = await h.plog([...argv, "-v"], { tenant });
+      const r = await h.plog([...argv, "-v"], { tenant, io: clock() });
       for (const s of secrets) {
         expect(r.out + r.err, `${argv.join(" ")} printed a secret`).not.toContain(s.slice(0, 16));
       }

@@ -72,34 +72,158 @@ EXAMPLES
   PLOG_PROD_LOG_API_SECRET=<secret> plog conn validate prod
   plog conn list -v`;
 
+const sources = `A source is one stream of a tenant's logs. Name one or more with -c, comma-separated; plog
+checks the names against the tenant's own list (kept per profile in <home>/cache, refreshed when
+a name isn't in it, and by conn add and conn validate). Several sources go in one request.
+
+  AM          am-access, am-activity, am-authentication, am-config, am-core, am-everything
+  IDM         idm-access, idm-activity, idm-authentication, idm-config, idm-core,
+              idm-everything, idm-recon, idm-sync
+  Environment environment-access: ESV, promotion and config changes, and log API reads
+  Add-ons     iga-api, jas (IGA); ws-activity, ws-config, ws-core, ws-everything (WS-Fed)
+
+PAYLOADS
+Every source carries JSON payloads except idm-core, whose payloads are text: Java logging's
+layout, one line per event. A record is a header line ([thread] date time logger method), then
+a line that starts with its level (SEVERE:, WARNING:, INFO:, FINE:), then any stack trace.
+  - The level is /payload/level on JSON events, /payload/severity on environment-access (lower
+    case), and the start of the line on idm-core. --level covers all three.
+  - The *-everything sources mix their family's sources, and environment-access returns events
+    whose source field reads log-access or esv-access: each event's source says where it came from.
+  - am-core's level depends on the tenant: debug in some dev tenants (mostly noise, see plog help
+    filters), WARN and up in others. am-config and idm-config are empty outside dev.
+
+EXAMPLES
+  plog search prod -c am-everything --since 1h --level error
+  plog search dev -c idm-core --since 30m -q '/payload co "Script"'
+  plog search prod -c environment-access --since 7d -q '/payload/eventName eq "ESV-ACCESS-OUTCOME"'`;
+
+const filters = `Filters run on the tenant, so only matching events are downloaded. -q is sent as _queryFilter
+unchanged, --txid as transactionId, and --level becomes part of the _queryFilter.
+
+  /payload/level eq "ERROR"           a JSON field; paths start with / (without it: an HTTP 500)
+  /payload/entries/info/treeName ...  arrays: leave out the index
+  /payload co "timeout"               contains: the whole text payload, or any JSON field value
+  /payload sw "SEVERE:"               starts with
+  a and b, a or b, !a, ( )            combine; also pr, gt, ge, lt, le
+
+CASE
+eq and co ignore case; sw doesn't. On text payloads, co "error" also matches lines that only
+mention the word; sw "SEVERE:" matches the level line itself.
+
+LEVELS
+--level error keeps SEVERE, ERROR and FATAL; warn adds WARNING, WARN and CONFIG; info adds INFO;
+debug adds DEBUG and FINE to FINEST; all, the default, sends no level filter. It is one filter
+for every source: /payload/level, /payload/severity, or a text line starting with the level.
+Lines without a level (idm-core headers and stack traces) are left out unless --level all.
+
+SPLIT ENTRIES
+The tenant stores a JSON event too large for one entry as two text/plain entries. A field filter
+can't match those, so plog warns (field_filter_split) and shows the "(…) or /payload co "…""
+form that catches both halves. Fragments that do arrive are counted (split_entries) and kept.
+
+NOISE
+Nothing is dropped after download: by default the files hold every event the tenant returned.
+--split-noise moves events whose JSON logger is on the noise list into noise.jsonl beside the
+events file, and the summary counts them. The list is pctl's and frodo's 97 AM debug loggers plus
+6 seen flooding a debug-level am-core (health checks, secrets, LDAP); text payloads are never
+noise. <home>/noise.json changes it: {"version": 1, "add": ["<logger>"], "remove": ["<logger>"]}.
+
+EXAMPLES
+  plog search prod -c am-core --since 1h --level error
+  plog search prod -c am-authentication --since 2h -q '/payload/result eq "FAILED"'
+  plog search dev -c idm-core --since 30m -q '/payload sw "SEVERE:"'
+  plog search prod -c am-access,am-core,idm-access --txid 00-abc… --since 2h`;
+
+const time = `search covers one window, never a default one: --since 30m (ending now; s, m, h or d, at
+most 30d), or --from and --to together. Both forms at once, or only one of --from and --to, is an
+error, not a choice plog makes for you.
+
+  --from 2026-12-16T11:05:00Z --to 2026-12-16T12:00:00Z            UTC
+  --from 2026-12-16T06:05:00-05:00 --to 2026-12-16T07:00:00-05:00  an offset, converted to UTC
+
+A time needs a zone: a date alone, or a time without Z or an offset, is refused with the same
+time written in UTC. --to may be at most a minute ahead of this machine's clock. The summary
+shows the window in UTC; -v also shows it in local time.
+
+  - Windows over 24 hours are split into 24-hour requests, oldest first.
+  - The tenant keeps logs 30 days; older parts are skipped and reported (the retention warning).
+  - Events reach the API 1 to 3 minutes late, so a window ending now may be incomplete: every
+    --since search carries a recent_window warning. That is expected.
+  - Results come oldest first: if a search stops early, the newest events are the ones missing.
+
+EXAMPLES
+  plog search prod -c am-core --since 30m
+  plog search prod -c am-core --from 2026-12-16T11:00:00Z --to 2026-12-16T12:00:00Z
+  plog tail dev -c am-core --duration 23m`;
+
+const output = `Events go to files, one per line, each exactly as the tenant sent it (the same bytes; nothing
+dropped, reordered or rewritten unless you ask); stdout gets one short JSON summary. Read the
+summary before concluding anything.
+
+search writes <out>/events.jsonl (default ./plog-out/<conn>-search-<UTC time>/), page by page,
+so a killed search keeps what it had. -o names the folder; an existing events.jsonl in it is
+replaced. The summary:
+
+  window            {from, to}: the window searched, UTC
+  filters           {query, txid, level, split_noise}: query is the whole _queryFilter sent
+  events            events written to events.jsonl
+  noise             with --split-noise, {events, file}: events moved to noise.jsonl; else null
+  pages, requests   pages read, HTTP requests made (retries and the source list included)
+  rate_limit_waits  pauses for the shared rate limit
+  truncated         true when the run stopped early; reason says why
+  covered           {first, last}: timestamps of the first and last event written
+  warnings          retention, recent_window, field_filter_split, split_entries
+  file              the events file
+
+tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a
+progress line a minute (time, events per source, duplicates), then its summary: events per
+source, total, duplicates, noise, errors, gaps, polls, requests, stopped_by, file. An event the
+tail endpoint sends twice, byte for byte, is written once and counted in duplicates.
+
+Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
+credentials, token, secret and password fields, Authorization and Cookie values, emails);
+--no-mask shows them as returned. The files are never masked.`;
+
+const rateLimits = `The log API allows 60 requests a minute per environment, and every reader of that environment
+shares them: plog, pctl, frodo, scripts, the admin console, other people. Each answer says how
+many are left (X-RateLimit-Remaining) and when the minute resets (X-RateLimit-Reset).
+
+  - plog waits for the next minute when fewer than 10 are left, so other readers keep a share.
+    The summary counts those pauses (rate_limit_waits); -v shows them.
+  - A 429 means the minute is used up: plog waits until the reset the tenant gives, then retries.
+  - tail polls every 5 s, 12 requests a minute. Run one tail per environment and slice its file,
+    rather than several tails or a search in a loop.
+  - A search over a busy source can take many pages: idm-core can log thousands of lines a
+    second. Filter on the tenant (--level, -q, --txid) and narrow the window first.`;
+
 /** `plog help <topic>`. A topic is written in the milestone that builds what it describes. */
 export const topics: readonly TopicSpec[] = [
   {
     name: "sources",
     summary: "every log source: what it holds, JSON or text payloads, typical noise",
-    milestone: "M4",
+    body: sources,
   },
   {
     name: "filters",
-    summary:
-      "_queryFilter on PAIC logs: operators, the leading /, case-insensitive co, text vs JSON payloads, split entries",
-    milestone: "M4",
+    summary: "_queryFilter on PAIC logs: operators, case, levels, split entries, noise",
+    body: filters,
   },
   {
     name: "time",
     summary: "--since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag",
-    milestone: "M4",
+    body: time,
   },
   {
     name: "output",
     summary: "the JSON summary field by field, the files, masking",
-    milestone: "M4",
+    body: output,
   },
   { name: "exit-codes", summary: "what each exit code means and what to do", body: exitCodes },
   {
     name: "rate-limits",
-    summary: "60 requests a minute per environment, shared by every reader; pacing; one tail",
-    milestone: "M4",
+    summary: "the 60 requests a minute every reader shares; pacing; one tail",
+    body: rateLimits,
   },
   {
     name: "config",

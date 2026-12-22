@@ -2,6 +2,7 @@ import { ExitCode } from "../core/exit";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
 import { connArg, levelOption, queryOption, sourceOption } from "./log-options";
+import { runSearch } from "./search-actions";
 
 export const search: CommandSpec = {
   kind: "command",
@@ -11,7 +12,7 @@ export const search: CommandSpec = {
   description:
     "Events go to a file page by page, so a killed run keeps what it had; stdout gets one short JSON summary that says which window was searched, how many events matched, and whether the result is complete.",
   usage:
-    "plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>] [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]",
+    "plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>] [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--split-noise] [--strict]",
   needs: "log API key",
   args: [connArg],
   options: [
@@ -61,9 +62,9 @@ export const search: CommandSpec = {
       default: "no cap",
     },
     {
-      flags: "--no-noise-filter",
+      flags: "--split-noise",
       description:
-        "Keep events from plog's list of noisy loggers (the only filter applied after download).",
+        "Move events from the noise list's loggers into noise.jsonl beside the events file. Off by default: every event is kept as returned.",
       type: "boolean",
     },
     {
@@ -104,15 +105,22 @@ export const search: CommandSpec = {
   output: {
     stdout:
       "one JSON summary: window, sources, filters, events, truncated, covered, warnings, file (see: plog help output)",
-    files: "<out>/events.jsonl, one event per line as returned, written as pages arrive",
+    files:
+      "<out>/events.jsonl, one event per line exactly as the tenant sent it, written as pages arrive; with --split-noise also <out>/noise.jsonl",
     fields: [
       { name: "command, conn, sources", description: "what was run" },
       { name: "window", description: "{from, to}: the window searched, UTC" },
       {
         name: "filters",
-        description: "{query, txid, noise_filter}: what the tenant was asked for",
+        description:
+          "{query, txid, level, split_noise}: query is the whole _queryFilter sent (-q and --level together)",
       },
       { name: "events", description: "events written to the file" },
+      {
+        name: "noise",
+        description:
+          "with --split-noise, {events, file}: what was moved to noise.jsonl; otherwise null",
+      },
       { name: "pages, requests", description: "API pages read and requests made" },
       { name: "rate_limit_waits", description: "times plog paused for the shared rate limit" },
       { name: "seconds", description: "how long the run took" },
@@ -140,6 +148,8 @@ export const search: CommandSpec = {
     'Results come oldest first: if truncated, the newest events are the ones missing; check "covered".',
     "Text payloads (idm-core lines) need -q '/payload co \"...\"'; JSON payloads use field paths. co ignores case.",
     'A field filter misses large events the tenant split into two text entries; the field_filter_split warning shows the "or /payload co" form that catches them.',
+    "--level is one tenant-side filter for every source: /payload/level, environment-access's /payload/severity, and idm-core text lines that start with the level. It leaves out lines without one, such as idm-core's header and stack-trace lines; --level all keeps them.",
+    "Several sources go in one request, so pages and covered span them all, oldest first.",
   ],
   seeAlso: [
     "plog tail",
@@ -148,5 +158,35 @@ export const search: CommandSpec = {
     "plog help time",
     "plog help output",
   ],
-  milestone: "M4",
+  pctlNames: {
+    "--component": { plog: "--source", why: "plog calls a log source a source (-c is the same)" },
+    "-l": {
+      plog: "--level",
+      why: "plog names levels: pctl's -l 1 was meant as errors but kept warnings too",
+      values: { "1": "error", "2": "info", "3": "debug", "4": "all" },
+    },
+    "--log-level": {
+      plog: "--level",
+      why: "plog names levels: pctl's -l 1 was meant as errors but kept warnings too",
+      values: { "1": "error", "2": "info", "3": "debug", "4": "all" },
+    },
+    "--no-default-noise-filter": {
+      why: "plog keeps every event by default; --split-noise moves the noise list's loggers to noise.jsonl",
+    },
+    "--days": {
+      plog: "--since",
+      why: "pctl's --days overrode --from/--to without saying so; plog takes one window, --since or --from with --to",
+      unit: "d",
+    },
+    "--page-size": { why: "plog always asks for 1,000 events a page, the most the tenant gives" },
+    "--max-pages": {
+      why: "plog caps events, not pages, and says when it stopped: use --max-events",
+    },
+    "--max-retries": {
+      why: "plog retries on its own and waits for the rate-limit window to reset",
+    },
+    "-f": { why: "events always go to events.jsonl, and stdout gets one JSON summary" },
+    "--format": { why: "events always go to events.jsonl, and stdout gets one JSON summary" },
+  },
+  run: runSearch,
 };

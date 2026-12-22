@@ -1,3 +1,27 @@
 plog help sources: every log source: what it holds, JSON or text payloads, typical noise
 
-Not written yet: it comes in milestone M4 (docs/plan.md), with the code it describes.
+A source is one stream of a tenant's logs. Name one or more with -c, comma-separated; plog
+checks the names against the tenant's own list (kept per profile in <home>/cache, refreshed when
+a name isn't in it, and by conn add and conn validate). Several sources go in one request.
+
+  AM          am-access, am-activity, am-authentication, am-config, am-core, am-everything
+  IDM         idm-access, idm-activity, idm-authentication, idm-config, idm-core,
+              idm-everything, idm-recon, idm-sync
+  Environment environment-access: ESV, promotion and config changes, and log API reads
+  Add-ons     iga-api, jas (IGA); ws-activity, ws-config, ws-core, ws-everything (WS-Fed)
+
+PAYLOADS
+Every source carries JSON payloads except idm-core, whose payloads are text: Java logging's
+layout, one line per event. A record is a header line ([thread] date time logger method), then
+a line that starts with its level (SEVERE:, WARNING:, INFO:, FINE:), then any stack trace.
+  - The level is /payload/level on JSON events, /payload/severity on environment-access (lower
+    case), and the start of the line on idm-core. --level covers all three.
+  - The *-everything sources mix their family's sources, and environment-access returns events
+    whose source field reads log-access or esv-access: each event's source says where it came from.
+  - am-core's level depends on the tenant: debug in some dev tenants (mostly noise, see plog help
+    filters), WARN and up in others. am-config and idm-config are empty outside dev.
+
+EXAMPLES
+  plog search prod -c am-everything --since 1h --level error
+  plog search dev -c idm-core --since 30m -q '/payload co "Script"'
+  plog search prod -c environment-access --since 7d -q '/payload/eventName eq "ESV-ACCESS-OUTCOME"'

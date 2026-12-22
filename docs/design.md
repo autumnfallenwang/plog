@@ -14,7 +14,7 @@ Out of scope: running log backends (ELK, Loki), journey testing, writing to tena
 ## Principles
 
 1. **No silent defaults that change the answer.** Search needs an explicit window; the summary always shows the window actually used.
-2. **Output contract.** Raw events go to files; stdout is one short JSON summary; progress goes to stderr; secrets never appear in output.
+2. **Output contract.** Raw events go to files, each exactly as the tenant sent it, with nothing added, dropped or rewritten by default; stdout is one short JSON summary; progress goes to stderr; secrets never appear in output. The run's metadata lives only in that summary: plog adds none to the events, and a shipper adds per-event fields for a log engine ([shipping.md](shipping.md)).
 3. **Say when results are partial.** `truncated`, the time span actually covered, and the reason, always in the summary.
 4. **Exit 0 unless the command failed.** No matches and truncated results exit 0 (agent harnesses keep little of a failing command's output); `--strict` turns truncation into a failure.
 5. **Filter on the tenant.** Level, query and transaction filters go into the API request, not applied after download.
@@ -32,7 +32,7 @@ plog keeps its files in its own folder, `~/.plog/` by default, separate from pct
 | File | What |
 |---|---|
 | `connections.json` (mode 600) | connection profiles |
-| `noise.json` | optional: your own additions to the noise list (format settled in M4) |
+| `noise.json` | optional: changes to the noise list `--split-noise` uses: `{"version": 1, "add": ["<logger>"], "remove": ["<logger>"]}` |
 | `cache/` | each profile's log source list (`sources-<name>.json`, written by `conn add` and `conn validate`), so a search doesn't spend a request on it |
 
 One profile per environment; at least one credential type.
@@ -108,7 +108,7 @@ plog token validate <token>
 ```
 plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
             [-q '<_queryFilter>'] [--txid <id>] [--level error|warn|info|debug|all]
-            [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict] [-v]
+            [-o <dir>] [--max-events <n>] [--split-noise] [--strict] [-v]
 ```
 
 - **Window** ([ADR 0018](adr/0018-time-input.md)): `--since 30m|2h|3d` (ending now) or both `--from` and `--to`. Exactly one form is required; giving both is an error, never a silent choice.
@@ -116,28 +116,28 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
   - `--from` must be before `--to`; a `--to` more than a minute in the future is refused.
   - The summary shows the window in UTC; `-v` also prints it in local time on stderr.
   - Windows over 24 h are split into 24 h requests. Retention is 30 days; older parts are skipped and reported (the `retention` warning).
-- **Sources:** `-c` takes one or more log sources (`am-core`, `idm-config`, `environment-access`, …). Unknown names are rejected using the tenant's own source list, cached per profile in `cache/` and fetched again only when a name isn't in it, so a search doesn't spend one of the shared requests on it. Several sources go in one request if the API accepts that (checked live in M4, plan Q7); otherwise plog sends one request per source and `covered` is given per source.
+- **Sources:** `-c` takes one or more log sources (`am-core`, `idm-config`, `environment-access`, …). Unknown names are rejected using the tenant's own source list, cached per profile in `cache/` and fetched again only when a name isn't in it, so a search doesn't spend one of the shared requests on it. Several sources go in one request, comma-joined (checked live, plan Q7), so pages and `covered` span them all, oldest first.
 - **Filters, all on the tenant:**
   - `-q` is passed as `_queryFilter` unchanged (paths must start with `/`; checked before sending).
   - `--txid` is passed as `transactionId`.
-  - `--level` keeps that level and everything more severe (`warn` = warnings and errors), as in every log tool; `all`, the default, sends no level filter. It becomes a tenant-side filter: on JSON payloads the level field (`/payload/level eq "ERROR" or …`), on text payloads a text match with the product's level names (`/payload co "SEVERE"`; `idm-core` lines carry the level inside the line, not at its start). `co` ignores case, so a text match also catches lines that merely mention the word; the help says so. Which sources carry text, and how one request covers sources of both kinds, is settled by the live check at the start of M4 (plan Q6, Q7).
-  - The noise filter is the only client-side filter: plog's own list of loggers that flood our tenants, built from what we observe and editable in config. `--no-noise-filter` turns it off.
-- **Output:** `<dir>/events.jsonl` (default `./plog-out/<name>-search-<UTC time>/`), one event per line as returned (`timestamp`, `type`, `source`, `payload`), written page by page. stdout:
+  - `--level` keeps that level and everything more severe (`warn` = warnings and errors), as in every log tool; `all`, the default, sends no level filter. It becomes one tenant-side filter that covers every source and any mix of them (plan Q6, Q7, checked live): `/payload/level eq "<word>"` (AM, IDM and WS JSON sources), `/payload/severity eq "<word>"` (environment-access, lower case; `eq` ignores case) and `/payload sw "<word>:"` (idm-core, the only text source: Java logging lines that start with the level; `sw` is case-sensitive, so lines that merely mention the word don't match). The words are pctl's: `error` = SEVERE, ERROR, FATAL; `warn` adds WARNING, WARN, CONFIG; `info` adds INFO, INFORMATION; `debug` adds DEBUG, FINE, FINER, FINEST. Lines without a level (idm-core's header and stack-trace lines) are left out unless `--level all`.
+  - Nothing is filtered after download by default. `--split-noise` moves events whose JSON `logger` is on the noise list into `noise.jsonl` beside `events.jsonl` (never drops them) and the summary counts them. The list is pctl's and frodo's 97 AM debug loggers plus 6 seen flooding a debug-level tenant; text payloads are never noise; `noise.json` changes it ([research/pctl-log-code.md](research/pctl-log-code.md#noise-pctl-frodo-then-and-now)).
+- **Output:** `<dir>/events.jsonl` (default `./plog-out/<name>-search-<UTC time>/`), one event per line, each the exact text the tenant sent (`payload`, `source`, `timestamp`, `type`; the tenant sends compact JSON, checked live), written page by page. stdout:
 
   ```json
   {"command": "search", "conn": "<name>", "sources": ["am-core"],
    "window": {"from": "2026-12-16T11:05:00Z", "to": "2026-12-16T11:30:00Z"},
-   "filters": {"query": "/payload/level eq \"ERROR\"", "txid": null, "noise_filter": true},
-   "events": 97, "pages": 1, "requests": 1, "rate_limit_waits": 0, "seconds": 2,
+   "filters": {"query": "/payload/level eq \"ERROR\" or …", "txid": null, "level": "error", "split_noise": false},
+   "events": 97, "noise": null, "pages": 1, "requests": 1, "rate_limit_waits": 0, "seconds": 2,
    "truncated": false, "covered": {"first": "2026-12-16T11:05:02Z", "last": "2026-12-16T11:29:51Z"},
    "warnings": [], "file": "plog-out/<name>-search-20261221T180000Z/events.jsonl"}
   ```
 - **Warnings** (a `warnings` array in the summary, never silent):
   - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so its last minutes may be incomplete. The warning gives that span. It is expected on every `--since` search (they end now); the help and the skill say so, so an agent doesn't treat it as a failure.
   - `field_filter_split`: the filter uses a JSON field path (from `-q`, or `--level` on a JSON source). The tenant stores large JSON events as two text/plain entries, which a field filter can't match, so plog can't see or count what it missed; the warning shows the `… or /payload co "…"` form that catches both halves.
-  - `split_entries`: fragments of split events did arrive (no field filter); plog counts them, and the file keeps them as returned. How a fragment is recognised is settled by the M4 live check (plan Q8); re-joining them is left for a later release.
+  - `split_entries`: fragments of split events did arrive; plog counts them, and the file keeps them as returned. A fragment is a `text/plain` event from a source other than idm-core, since every other source is JSON (plan Q8; the event type can't be filtered on the tenant: a 500). Re-joining them is left for a later release.
   - `retention`: part of the window is older than 30 days and was skipped.
-- **Requests:** paced from the `X-RateLimit-*` headers; each request times out after 60 s (the tenant's own limit) and is retried with backoff.
+- **Requests:** when the tenant says fewer than 10 requests are left this minute (`X-RateLimit-Remaining`), plog waits for the reset (`X-RateLimit-Reset`) so other readers keep a share; a 429 waits for that reset too. Each request times out after 60 s (the tenant's own limit); 5xx and network errors are retried with backoff. A path without its leading `/` is refused before sending (the tenant answers it with a bare 500).
 - **Limits:** `--max-events` caps the run (default: no cap; events always go to a file). When a cap or error stops the run early, `truncated` is `true` with `reason`, and `covered` shows the span actually fetched (results come oldest first).
 - **Exit codes:** 0 done (including 0 events or truncated); 1 any other failure (for example the output can't be written); 2 usage error (bad options, unknown profile, a profile without the needed credential); 3 authentication error; 4 API error after retries; 5 truncated with `--strict`.
 
@@ -145,12 +145,12 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
 
 ```
 plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
-          [-o <file.jsonl>] [--duration <dur>] [--echo [--no-mask]] [-v]
+          [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--echo [--no-mask]] [-v]
 ```
 
-- Polls `/monitoring/logs/tail` with all sources in one request (the endpoint takes a comma-separated list), paced from the rate-limit headers so other readers keep their share; de-duplicates events (the endpoint re-sends batches); keeps going through 429s and network errors with backoff. The poll interval is settled in M5.
+- Polls `/monitoring/logs/tail` with all sources in one request every 5 s (pctl's interval, 12 requests a minute), with the same pacing as search; an event the endpoint sends twice, byte for byte, is written once and counted (`duplicates`); keeps going through 429s, 5xx and network errors, reports a stretch over a minute without a good poll (or a poll that came back with the 15,000-event maximum) in `gaps`, and gives up with exit 4 after 5 minutes of failures. `-q`, `--level` and `--split-noise` work as in search.
 - Writes events to the file (default `./plog-out/<name>-tail-<UTC time>.jsonl`); stops after `--duration` or on Ctrl-C, then prints the JSON summary (events per source, duplicates dropped, errors, gaps).
-- stdout during the run: one progress line per minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`). `--echo` prints the events instead, for a person watching, **masked by default** (tokens, JWTs, emails, `Authorization` values); `--no-mask` shows them raw. The file always keeps events as returned.
+- stdout is one thing at a time, so it can be parsed or piped: the JSON summary when tail stops, or with `--echo` the events as they arrive (one per line, **masked by default**: JWTs, bearer and basic credentials, token, secret and password fields, `Authorization` and `Cookie` values, emails; `--no-mask` prints them as sent) and the summary on stderr. A progress line a minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`) goes to stderr. The file always holds events exactly as sent.
 - Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
 - Exit codes: 0 stopped by `--duration` or Ctrl-C; 1 other failure; 2 usage; 3 auth; 4 gave up after repeated API errors.
 
@@ -210,7 +210,7 @@ Status: not built yet (milestone M4)
 
 USAGE
   plog search <conn> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>) [-q <filter>]
-    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--no-noise-filter] [--strict]
+    [--txid <id>] [--level <name>] [-o <dir>] [--max-events <n>] [--split-noise] [--strict]
 
 DESCRIPTION
   …
