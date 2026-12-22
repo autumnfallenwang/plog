@@ -43,6 +43,9 @@ NOTES
     granted, and a warning on stderr names any scope left out.
   - The tenant may encrypt the token (a JWE), and then plog token decode can't read it: -f json
     gives its scopes and expiry instead.
+  - APIs refuse a token without their scope: 403 with error insufficient_scope, and the
+    WWW-Authenticate header names the scope needed (AM answers 401 instead). Ask for it with
+    --scopes.
 
 SEE ALSO
   plog token decode, plog conn validate, plog help config

@@ -6,6 +6,18 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-21
 
+- **Scopes enforced, checked live** on the sandbox tenant (23 requests: 5 token grants from `plog token get --scopes`, 18 read-only GETs; only status codes and field names kept, never a body's values). Each token, and no token as a control, against one endpoint per API: AM (`alpha` realm's script list, one entry), IDM (`/openidm/config`), ESV (`/environment/variables`, one entry).
+
+  | token | AM | IDM | ESV |
+  |---|---|---|---|
+  | none | 401 | 403 | 400 |
+  | default `fr:am:* fr:idm:*` | 200 | 200 | 403 |
+  | `fr:am:*` | 200 | 403 | 403 |
+  | `fr:idm:*` | 401 | 200 | 403 |
+  | `fr:idc:esv:read` | 401 | 403 | 200 |
+  | all three | 200 | 200 | 200 |
+
+  Every token got what its scopes allow and nothing more. ESV and IDM refuse with 403 `insufficient_scope` and name the scope needed in `WWW-Authenticate` (ESV: `fr:idc:esv:* fr:idc:esv:read`; IDM: `fr:idm:*`); AM answers a bare 401. The ESV API answers a request without a token with 400, not 401. `token get`'s help now says how a missing scope shows up. The tenant again put the last scope first in its grant.
 - **pctl and plog side by side** on the same sandbox tenant, and `--scopes` tried live (6 token requests; pctl's profile file unchanged, checked by hash). Record in `private/`.
   - Same request, same answer: pctl and plog sign the same assertion claims and got the same kind of token (encrypted, 1,242 characters, `fr:am:* fr:idm:*`, 899 s). plog's `-f json` adds `expires_at` and `missing_scopes`.
   - pctl's gaps, confirmed on the real tenant and added to [background.md](background.md#where-each-finding-went): `token decode` and `validate` fail on the token pctl itself got ("Invalid payload padding", exit 1); `conn validate` answered "already validated" without a request (and never checks the log key); `conn list` prints every profile's service-account id. plog's `conn validate` checks both credentials each time, and `conn list` prints none of the ids.

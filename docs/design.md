@@ -95,7 +95,7 @@ plog token validate <token>
 ```
 
 - plog signs the service-account JWT itself (RS256 with WebCrypto, which Node and Bun both have; valid 899 s, as pctl) and exchanges it at `<platform>/am/oauth2/access_token` with the JWT-bearer grant and `client_id=service-account` (no frodo). This POST is the only request plog makes that isn't a GET ([ADR 0003](adr/0003-read-only.md)); a test asserts it.
-- Default scopes: `fr:am:* fr:idm:*` (pctl's). `--scopes` replaces them, for example `--scopes "fr:am:* fr:idm:* fr:idc:esv:read"`.
+- Default scopes: `fr:am:* fr:idm:*` (pctl's). `--scopes` replaces them, for example `--scopes "fr:am:* fr:idm:* fr:idc:esv:read"`. The tenant enforces them (checked live in M3, see [progress](progress.md#2026-12-21)): an API refuses a token without its scope with 403 `insufficient_scope` and names the scope in `WWW-Authenticate` (AM: a bare 401).
 - `-f json` includes the granted scopes and expiry, so a missing scope is visible at once: `access_token`, `token_type`, `scope`, `missing_scopes` (asked for, not granted, compared in any order since the tenant may reorder them; also a warning on stderr with any format), `expires_in`, `expires_at`.
 - Output of `token get -f token` is the bare token on stdout (for piping into a header file), nothing else.
 - `decode` and `validate` take the token as an argument, as `Bearer <token>`, or as `-` to read it from stdin (keeping it out of the process list). Signatures aren't checked. `validate` exits 0 and reports `valid` and `problems` (expired, no `exp`, not yet valid, unsigned); a token that isn't a JWT is a usage error (exit 2).
