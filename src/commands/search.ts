@@ -129,7 +129,8 @@ export const search: CommandSpec = {
       { name: "covered", description: "{first, last}: timestamps of the first and last event" },
       {
         name: "warnings",
-        description: "recent_window, field_filter_split, split_entries, retention (see NOTES)",
+        description:
+          "recent_window, field_filter_split, text_filter_json, split_entries, retention (see NOTES)",
       },
       { name: "file", description: "path of events.jsonl" },
     ],
@@ -146,7 +147,7 @@ export const search: CommandSpec = {
     "There is no default window: give --since, or --from with --to. Times need a zone (Z or an offset).",
     "Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.",
     'Results come oldest first: if truncated, the newest events are the ones missing; check "covered".',
-    "Text payloads (idm-core lines) need -q '/payload co \"...\"'; JSON payloads use field paths. co ignores case.",
+    "Text payloads (idm-core lines) need -q '/payload co \"...\"', which matches nothing inside JSON events; those use field paths. co ignores case.",
     'A field filter misses large events the tenant split into two text entries; the field_filter_split warning shows the "or /payload co" form that catches them.',
     "--level is one tenant-side filter for every source: /payload/level, environment-access's /payload/severity, and idm-core text lines that start with the level. It leaves out lines without one, such as idm-core's header and stack-trace lines; --level all keeps them.",
     "Several sources go in one request, so pages and covered span them all, oldest first.",
@@ -183,7 +184,7 @@ export const search: CommandSpec = {
       why: "plog caps events, not pages, and says when it stopped: use --max-events",
     },
     "--max-retries": {
-      why: "plog retries on its own and waits for the rate-limit window to reset",
+      why: "plog retries on its own and paces itself by the tenant's rate-limit headers",
     },
     "-f": { why: "events always go to events.jsonl, and stdout gets one JSON summary" },
     "--format": { why: "events always go to events.jsonl, and stdout gets one JSON summary" },

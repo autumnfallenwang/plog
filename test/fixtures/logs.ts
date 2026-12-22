@@ -171,7 +171,9 @@ export function compileFilter(filter: string): Pred {
     if (!raw?.startsWith('"')) throw new FilterError("value");
     const v = JSON.parse(raw) as string;
     const test = (x: unknown): boolean => {
-      const s = typeof x === "string" ? x : JSON.stringify(x);
+      // Live: /payload co (or sw, eq) never matches a JSON payload as a whole, only its fields.
+      if (x !== null && typeof x === "object") return false;
+      const s = String(x);
       if (op === "eq") return s.toLowerCase() === v.toLowerCase();
       if (op === "co") return s.toLowerCase().includes(v.toLowerCase());
       if (op === "sw") return s.startsWith(v);

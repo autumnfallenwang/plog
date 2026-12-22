@@ -18,12 +18,17 @@ import { closest } from "./suggest";
 /** The most events a page can hold; pctl's default and the tenant's maximum. */
 export const PAGE_SIZE = 1000;
 /**
- * Requests left to other readers in each minute: plog waits for the next window when the
- * tenant says fewer remain (X-RateLimit-Remaining). The 60 a minute are shared by every reader
- * of the environment; on the live tenant others were using about half.
+ * Requests left to other readers: plog pauses when the tenant says this many or fewer remain
+ * (X-RateLimit-Remaining). The 60 a minute are shared by every reader of the environment; on the
+ * live tenant others were using about half.
  */
 export const RESERVE = 10;
-const MAX_PACE_MS = 60_000;
+/**
+ * The pause for each request the count is under the reserve (ADR 0022). The limit is a rolling
+ * one: places come free all the time (live: 9 left became 26 within 9 s), while
+ * X-RateLimit-Reset always says about 60 s from now, so waiting for it stopped plog for a minute.
+ */
+const PACE_STEP_MS = 2000;
 
 export interface LogKey {
   id: string;
@@ -147,17 +152,18 @@ export async function readLogs(
   });
 }
 
-/** Waits for the next rate-limit window when fewer than RESERVE requests are left in this one. */
+/** A short pause, longer the fewer requests are left; the next answer brings a new count. */
 async function pace(io: Io, headers: Headers, t: LogApiTarget): Promise<void> {
   const remaining = Number(headers.get("x-ratelimit-remaining"));
   const reset = Number(headers.get("x-ratelimit-reset"));
   if (!Number.isFinite(remaining) || remaining > RESERVE || !Number.isFinite(reset)) return;
-  const ms = Math.min(Math.max(reset * 1000 - io.now().getTime() + 1000, 0), MAX_PACE_MS);
+  const untilReset = Math.max(reset * 1000 - io.now().getTime() + 1000, 0);
+  const ms = Math.min((RESERVE + 1 - Math.max(remaining, 0)) * PACE_STEP_MS, untilReset);
   if (ms <= 0) return;
   if (t.stats) t.stats.rateLimitWaits++;
   if (t.verbose) {
     io.err(
-      `  ${remaining} requests left this minute: waiting ${Math.round(ms / 100) / 10} s so other readers keep their share\n`,
+      `  ${remaining} requests left this minute: pausing ${Math.round(ms / 100) / 10} s so other readers keep their share\n`,
     );
   }
   await io.sleep(ms);

@@ -91,6 +91,8 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0018](docs/adr/0018-time-input.md) | Time input: a zone is required, one window form at a time |
 | [0019](docs/adr/0019-shared-options-exit-codes-home.md) | Shared options, exit code 1, plog's home folder, secret variable names |
 | [0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md) | After search and tail: the log-engine feed and agent analysis, then the skill and the first release |
+| [0021](docs/adr/0021-feed-complete-lagged-resumable.md) | `plog feed`: a complete, lagged, resumable stream for log engines |
+| [0022](docs/adr/0022-pacing-on-a-rolling-limit.md) | Short pauses when the shared rate limit runs low, not a full minute |
 
 ## License
 

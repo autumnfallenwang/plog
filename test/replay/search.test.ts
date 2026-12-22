@@ -578,8 +578,46 @@ describe("search: noise (off by default; --split-noise moves it)", () => {
   });
 });
 
+describe("search: /payload co on JSON sources", () => {
+  const text = '/payload co "widget"';
+  it("matches nothing in JSON events, as on the tenant, and warns that it can't", async () => {
+    await addDev();
+    const tenant = fakeTenant({ events: series(3, (t) => amCore(t, "INFO")) });
+    const args = ["search", "dev", "-c", "am-core", "--since", "1h", "-q"];
+    const r = await h.plog([...args, text], { tenant });
+    expect(r.json.events).toBe(0);
+    const w = r.json.warnings.find((x: { code: string }) => x.code === "text_filter_json");
+    expect(w.message).toMatch(/am-core holds JSON events/);
+    const field = await h.plog([...args, '/payload/message co "widget"'], { tenant });
+    expect(field.json.events).toBe(3);
+    const codes = field.json.warnings.map((x: { code: string }) => x.code);
+    expect(codes).not.toContain("text_filter_json");
+  });
+  it("doesn't warn when a text source is searched, or the filter also names a field", async () => {
+    await addDev();
+    for (const [c, q] of [
+      ["am-core,idm-core", text],
+      ["idm-everything", text],
+      ["am-core", `/payload/message co "widget" or ${text}`],
+    ]) {
+      const r = await h.plog([
+        "search",
+        "dev",
+        "-c",
+        c as string,
+        "--since",
+        "1h",
+        "-q",
+        q as string,
+      ]);
+      const codes = r.json.warnings.map((x: { code: string }) => x.code);
+      expect(codes).not.toContain("text_filter_json");
+    }
+  });
+});
+
 describe("search: the shared rate limit", () => {
-  it("waits for the next minute when fewer than 10 requests are left, and counts it", async () => {
+  it("pauses a little when 10 or fewer requests are left, longer the fewer, and counts it", async () => {
     await addDev();
     const tenant = fakeTenant({
       events: series(4, (t) => amCore(t, "INFO")),
@@ -588,10 +626,8 @@ describe("search: the shared rate limit", () => {
     });
     const r = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h", "-v"], { tenant });
     expect(r.json).toMatchObject({ events: 4, rate_limit_waits: 2 });
-    expect(r.io.waits).toEqual([61000, 61000].map((ms) => Math.min(ms, 60000)));
-    expect(r.err).toMatch(
-      /requests left this minute: waiting 60 s so other readers keep their share/,
-    );
+    expect(r.io.waits).toEqual([4000, 6000]); // 9 left, then 8 (ADR 0022)
+    expect(r.err).toMatch(/9 requests left this minute: pausing 4 s so other readers keep/);
   });
 
   it("waits for the reset the tenant announces after a 429", async () => {

@@ -103,13 +103,17 @@ unchanged, --txid as transactionId, and --level becomes part of the _queryFilter
 
   /payload/level eq "ERROR"           a JSON field; paths start with / (without it: an HTTP 500)
   /payload/entries/info/treeName ...  arrays: leave out the index
-  /payload co "timeout"               contains: the whole text payload, or any JSON field value
+  /payload/objectId co "endpoint/"    contains, inside one JSON field
+  /payload co "timeout"               contains, in a text payload (idm-core lines) only
   /payload sw "SEVERE:"               starts with
   a and b, a or b, !a, ( )            combine; also pr, gt, ge, lt, le
 
 CASE
 eq and co ignore case; sw doesn't. On text payloads, co "error" also matches lines that only
 mention the word; sw "SEVERE:" matches the level line itself.
+
+/payload co never looks inside a JSON event: on a JSON source it matches nothing, so plog warns
+(text_filter_json). Name the field instead: /payload/message co "timeout".
 
 LEVELS
 --level error keeps SEVERE, ERROR and FATAL; warn adds WARNING, WARN and CONFIG; info adds INFO;
@@ -173,7 +177,7 @@ replaced. The summary:
   rate_limit_waits  pauses for the shared rate limit
   truncated         true when the run stopped early; reason says why
   covered           {first, last}: timestamps of the first and last event written
-  warnings          retention, recent_window, field_filter_split, split_entries
+  warnings          retention, recent_window, field_filter_split, split_entries, text_filter_json
   file              the events file
 
 tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a
@@ -186,12 +190,14 @@ credentials, token, secret and password fields, Authorization and Cookie values,
 --no-mask shows them as returned. The files are never masked.`;
 
 const rateLimits = `The log API allows 60 requests a minute per environment, and every reader of that environment
-shares them: plog, pctl, frodo, scripts, the admin console, other people. Each answer says how
-many are left (X-RateLimit-Remaining) and when the minute resets (X-RateLimit-Reset).
+shares them: plog, pctl, frodo, scripts, the admin console, other people. It is a rolling
+minute: each request frees its place 60 s after it was sent. Each answer says how many are left
+(X-RateLimit-Remaining).
 
-  - plog waits for the next minute when fewer than 10 are left, so other readers keep a share.
-    The summary counts those pauses (rate_limit_waits); -v shows them.
-  - A 429 means the minute is used up: plog waits until the reset the tenant gives, then retries.
+  - plog pauses when 10 or fewer are left, so other readers keep a share: 2 s at 10 left, longer
+    the fewer there are (22 s at none). The summary counts the pauses (rate_limit_waits); -v
+    shows them.
+  - A 429 means none are left: plog waits as long as the tenant says, then retries.
   - tail polls every 5 s, 12 requests a minute. Run one tail per environment and slice its file,
     rather than several tails or a search in a loop.
   - A search over a busy source can take many pages: idm-core can log thousands of lines a

@@ -16,7 +16,7 @@ replaced. The summary:
   rate_limit_waits  pauses for the shared rate limit
   truncated         true when the run stopped early; reason says why
   covered           {first, last}: timestamps of the first and last event written
-  warnings          retention, recent_window, field_filter_split, split_entries
+  warnings          retention, recent_window, field_filter_split, split_entries, text_filter_json
   file              the events file
 
 tail writes one .jsonl file (default ./plog-out/<conn>-tail-<UTC time>.jsonl) and prints a

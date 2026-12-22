@@ -93,6 +93,13 @@ export function usesFieldPath(filter: string): boolean {
   return code.some((i) => /\/payload\/[\w]/.test(parts[i] as string));
 }
 
+/** Whether a filter only matches whole payloads as text, which JSON payloads never do (live). */
+export function onlyTextMatch(filter: string): boolean {
+  const { parts, code } = outsideQuotes(filter);
+  const whole = code.some((i) => /\/payload\s+(?:co|sw|eq)\b/.test(parts[i] as string));
+  return whole && !code.some((i) => /(^|[\s(!])\/(?!payload\s)\w/.test(parts[i] as string));
+}
+
 /** The first quoted value in a filter, unquoted: what the "or /payload co" form looks for. */
 export function firstValue(filter: string): string | undefined {
   const m = filter.match(/"((?:[^"\\]|\\.)*)"/);

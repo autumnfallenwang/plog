@@ -5,13 +5,17 @@ unchanged, --txid as transactionId, and --level becomes part of the _queryFilter
 
   /payload/level eq "ERROR"           a JSON field; paths start with / (without it: an HTTP 500)
   /payload/entries/info/treeName ...  arrays: leave out the index
-  /payload co "timeout"               contains: the whole text payload, or any JSON field value
+  /payload/objectId co "endpoint/"    contains, inside one JSON field
+  /payload co "timeout"               contains, in a text payload (idm-core lines) only
   /payload sw "SEVERE:"               starts with
   a and b, a or b, !a, ( )            combine; also pr, gt, ge, lt, le
 
 CASE
 eq and co ignore case; sw doesn't. On text payloads, co "error" also matches lines that only
 mention the word; sw "SEVERE:" matches the level line itself.
+
+/payload co never looks inside a JSON event: on a JSON source it matches nothing, so plog warns
+(text_filter_json). Name the field instead: /payload/message co "timeout".
 
 LEVELS
 --level error keeps SEVERE, ERROR and FATAL; warn adds WARNING, WARN and CONFIG; info adds INFO;

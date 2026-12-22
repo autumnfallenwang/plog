@@ -8,6 +8,7 @@ import {
   firstValue,
   type Level,
   levelFilter,
+  onlyTextMatch,
   TEXT_SOURCES,
   usesFieldPath,
 } from "../core/filters";
@@ -43,7 +44,7 @@ interface SearchOptions {
 }
 
 interface Warning {
-  code: "retention" | "recent_window" | "field_filter_split" | "split_entries";
+  code: "retention" | "recent_window" | "field_filter_split" | "split_entries" | "text_filter_json";
   message: string;
   [detail: string]: unknown;
 }
@@ -193,6 +194,13 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
       message:
         "the filter matches JSON fields, which miss events the tenant stored as two text entries because they were too large; plog can't see or count those",
       ...(value ? { catch_both: `(${o.query}) or /payload co "${value}"` } : {}),
+    });
+  }
+  const holdsText = sources.some((s) => TEXT_SOURCES.has(s) || s === "idm-everything");
+  if (o.query && onlyTextMatch(o.query) && !holdsText) {
+    warnings.push({
+      code: "text_filter_json",
+      message: `/payload co, sw and eq match text payloads only, and ${sources.join(", ")} holds JSON events, so this filter can match nothing but fragments of split entries; name a field instead, such as /payload/message co "…"`,
     });
   }
   if (fragments > 0) {

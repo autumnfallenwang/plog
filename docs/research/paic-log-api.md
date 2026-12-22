@@ -63,7 +63,7 @@ Short URL keys used below:
 - Ping's MCP tool lists `eq co sw lt le gt ge pr !` plus `and`/`or` (MCPL). frodo verified live that `or` and parentheses work (FL LogOps.ts `buildEventFilter`).
 - **A field path without the leading `/` returns an opaque 500** (MCPL; FL CapabilityMetadata.ts).
 - Nested payload fields: use JSON-pointer paths such as `/payload/client/ip`. For arrays, **omit the index**: `/payload/entries/info/nodeType`, not `/payload/entries/0/...`. (PULL)
-- Plain-text sources (am-core, idm-core debug lines) are filtered with `/payload co "…"`, which matches the whole text payload. (PULL)
+- Plain-text sources (am-core, idm-core debug lines) are filtered with `/payload co "…"`, which matches the whole text payload. (PULL) Checked live (M6): it matches text payloads only, never a value inside a JSON payload, and gives no error there.
 - **Large entries:** JSON output that is too big is stored as **two text/plain entries**, so JSON field filters miss it. Workaround: `/payload/x co "v" or /payload co "v"`. (PULL)
 - Is `co` case-insensitive? **Not documented anywhere I found [U]. Test it live before relying on it.**
 - The CREST page says `co` is deprecated for `/openidm/*` endpoints only, not for logs. (CREST query page above)

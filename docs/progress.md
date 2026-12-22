@@ -4,6 +4,11 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-22
+
+- **Shorter pauses near the rate limit** ([ADR 0022](adr/0022-pacing-on-a-rolling-limit.md)): the limit is a rolling minute, so plog pauses 2 s or a little more when 10 or fewer requests are left, instead of a full minute. Live, one search of a busy source: 78 requests and 76,542 events in 142 s, 24 pauses of 2 to 10 s, no 429.
+- **The `filters` help said `/payload co` also searches JSON events; it doesn't** (found live in M6). Corrected there and in search's notes, and a search that can only come up empty for that reason now warns (`text_filter_json`). The fake tenant had the same mistake, so no test could catch it; it now answers as the live one does.
+
 ## 2026-12-21
 
 - **M6: the feed for log engines** ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)): `plog feed` (a complete, resumable stream of the original events, a lag behind live), `plog ship` (tested shipper configs), the `shipping` help topic; [shipping.md](shipping.md) rewritten from the tests.

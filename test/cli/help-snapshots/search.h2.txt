@@ -79,8 +79,8 @@ NOTES
     search carries a recent_window warning. That is expected.
   - Results come oldest first: if truncated, the newest events are the ones missing; check
     "covered".
-  - Text payloads (idm-core lines) need -q '/payload co "..."'; JSON payloads use field paths. co
-    ignores case.
+  - Text payloads (idm-core lines) need -q '/payload co "..."', which matches nothing inside JSON
+    events; those use field paths. co ignores case.
   - A field filter misses large events the tenant split into two text entries; the
     field_filter_split warning shows the "or /payload co" form that catches them.
   - --level is one tenant-side filter for every source: /payload/level, environment-access's
