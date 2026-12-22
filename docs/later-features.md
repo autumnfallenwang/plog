@@ -108,7 +108,7 @@ $ plog changes dev --from 2026-12-15T00:00Z --to 2026-12-16T12:00Z
 | "Did test step 3 cause this?" | Markers: `plog mark "<label>"` writes a marker into the stream; analysis commands accept `--between-marks a b`. A test fixture can tail during each test and attach the log summary to failures. |
 | "Tell me when the restart finishes / a login fails" | `--until 'pattern'`, `--until 'FAILED>5/min'`, `--until 'no SUCCESSFUL for 10m'`, `--until 'restart ready'`; exits 0 with the reason and the file. |
 | Several agents and scripts polling the shared 60 requests a minute | One tail, many readers: one `tail`/`watch` per environment writes the file (a lock file names it); others read the file. |
-| Tail misses events (1–3 min lag, slow polls, re-sends) | `--backfill` on exit: re-search the session window, merge and de-duplicate. |
+| Tail misses events (1–3 min lag, slow polls, re-sends): measured in M5, 0.5–2% of a busy 30 s for pctl's tail and plog's ([research](research/tail-late-events.md)) | `--backfill` on exit: after the lag, re-search the session window and add the events tail missed (to a separate file, counted), the overlap fix polling tools use. Waits for v0.4 because of its cost on busy unfiltered sources. |
 | Logs alone hid an IDM restart loop | A status line next to the logs: restart status, AM/IDM health, the `/monitoring/prometheus/am|idm` metrics the log key can read. |
 | Follow a request live | When a test sends a request, take its transaction id and print its trace as events arrive. |
 

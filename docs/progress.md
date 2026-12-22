@@ -6,6 +6,7 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-21
 
+- **Tail's gap accepted for v0.1** after looking at how other tools handle late events ([research/tail-late-events.md](research/tail-late-events.md)): tails the server pushes (Loki, Google Cloud Logging, CloudWatch Live Tail) re-order late events in a short buffer; tails that poll by event time (`aws logs tail`, Splunk indexed real-time, Elastic rules, pctl, frodo, the PAIC tail endpoint) lose them unless they stay behind now or overlap and de-duplicate. tail stays a live view; the help, the design and M6's skill say a search after the lag is the complete record; `--backfill` stays in later features with the measurement as evidence.
 - **pctl and plog compared live, case by case** (sandbox and dev tenant, same windows, about 60 read-only requests; events compared by content, ignoring field order):
   - search, nothing filtered: am-core over 24 h (2,390 events, 3 pages), environment-access over 26 h (187, two 24 h requests), `-c am-core,idm-core` over 5 s (1,800): the same events every time, and none of pctl's lines byte-identical to the tenant's (pctl rebuilds and reorders them).
   - levels: am-core over 24 h, plog `--level warn` and pctl `-l 1` the same 2,388 events; `--level error` (1,611) has no pctl equivalent, since pctl's `-l 1` keeps warnings.
