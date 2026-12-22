@@ -54,10 +54,10 @@ IDM changes come with a diff; for AM only the changed fields are known. Admins a
 ## Is this error new?
 
 ```sh
-plog patterns dev -c am-core,idm-core --level error --since 1h --baseline 1d
+plog patterns dev -c am-core,idm-core --level error --since 1h --baseline 1h
 ```
 
-Patterns the day before didn't have are marked new. Take a `txid` from one and trace it.
+Patterns the hour before didn't have are marked new. Take a `txid` from one and trace it. For a longer comparison ask one source at a time and add `--max-events 20000`: a source that logs thousands of errors an hour takes many minutes to read for a whole day.
 
 ## During a test
 

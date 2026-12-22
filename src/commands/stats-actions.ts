@@ -135,7 +135,7 @@ export async function runStats(ctx: RunContext): Promise<ExitCode> {
     return out;
   };
   const statsFile = join(input.dir, "stats.json");
-  writeJsonFile(statsFile, {
+  writeJsonFile(io, statsFile, {
     group,
     by: durationText(size),
     groups: ranked.map(([g, n]) => ({ value: tidy(g), count: n })),

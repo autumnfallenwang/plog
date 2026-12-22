@@ -6,6 +6,17 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **A last look for gaps before the release:** the needs, the design and the CLI read side by side. Every planned command is there; two things an installed plog must not get wrong were not.
+  - **Large events stored in two entries are joined for the analysis commands** ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)). With a made-up change stored that way, `changes` and `incident` had left it out and only warned about fragments. A sandbox held no such event to compare with (29 days of config, up to 3 days of the AM sources, 12 hours of idm-core), so a join has to prove itself: the two texts must make one JSON object, close in time, with no second candidate.
+  - **Output files are their owner's only, and `plog-out/` ignores itself in git** ([ADR 0028](adr/0028-output-files-are-private.md)); `feed`'s files stay readable for shippers.
+  - **Found on the way, live:** `changes` listed `HEAD` requests on the log keys as failed changes; requests that only read are left out now. A network blocked by an agent's sandbox was reported as a tenant or rate-limit problem; the error now names the sandbox.
+  - **The skill tried on a live sandbox** (Claude Code with Sonnet, Codex 0.179; read-only, through a local relay that held the log key; three questions each: a day with many failed logins, the changes of 5 days, the health right now).
+    - Both used the skill unasked, and their answers to the first two agree with each other and with plog run by hand: all failures in one journey, start and end to the second, and no change that explains them.
+    - No key, tenant address, email or raw event came into either conversation.
+    - The health question showed the weak spot: "earlier today" made both read the whole day of a source with thousands of errors an hour. Codex got through; Claude Code hadn't finished after 8 minutes (150,000 events in 5). The skill now says how long long windows take and to compare with the hour before; asked again, Claude Code took `plog incident --since 30m` and had the same answer as Codex in 3 minutes.
+    - Without network in its sandbox, Codex said that it couldn't look and guessed nothing.
+  - Old milestone names and "v0.1" labels in the docs are up to date.
+
 - **M10: the agent skill, `plog skill install`, `uninstall`, `list` and `show`** ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)).
   - **New defaults, decided before building:** both agents, in the current folder; `--global` for the home folder; an older skill is updated without an option; `uninstall` takes out what `install` put there. Edited, newer and foreign skills are refused before anything is written. `list` shows what is where.
   - **Checked first:** Codex reads `.agents/skills` (plan Q2), not the `~/.codex/skills` of our design; since 0.176 it shows its model only the names of skills; Claude Code prefers the home folder's copy over the project's, so `install` warns about an old one there.

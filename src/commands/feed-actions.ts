@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
-  mkdirSync,
   openSync,
   readFileSync,
   renameSync,
@@ -16,10 +15,11 @@ import { needLogKey, platformOf } from "../core/credentials";
 import { ApiError, ExitCode, PlogError, UsageError } from "../core/exit";
 import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
-import { printJson } from "../core/io";
+import { type Io, printJson } from "../core/io";
 import { isPlainObject, parseJsonQuietly } from "../core/json";
 import { checkSources, type LogApiTarget, readLogs } from "../core/logapi";
 import { timeOfMark } from "../core/marks";
+import { makeFolder } from "../core/outfiles";
 import {
   DAY_MS,
   MINUTE_MS,
@@ -120,10 +120,10 @@ function readState(file: string): FeedState | undefined {
   return s as unknown as FeedState;
 }
 
-function writeState(file: string, state: FeedState): void {
+function writeState(io: Io, file: string, state: FeedState): void {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    mkdirSync(dirname(file), { recursive: true });
+    makeFolder(io, dirname(file));
     writeFileSync(tmp, `${JSON.stringify(state)}\n`);
     renameSync(tmp, file);
   } catch (e) {
@@ -133,15 +133,18 @@ function writeState(file: string, state: FeedState): void {
   }
 }
 
-/** The event files: a new feed-<UTC time>.jsonl once the current one passes the size limit. */
+/**
+ * The event files: a new feed-<UTC time>.jsonl once the current one passes the size limit. They
+ * get the system's usual permissions, so a shipper can read them (ADR 0028).
+ */
 class FeedFiles {
   private fd: number | undefined;
   private size = 0;
   readonly written: string[] = [];
   constructor(
+    private readonly io: Io,
     private readonly dir: string,
     private readonly limit: number,
-    private readonly now: () => Date,
   ) {}
   write(lines: readonly string[]): void {
     if (lines.length === 0) return;
@@ -159,10 +162,10 @@ class FeedFiles {
   }
   private open(): void {
     this.close();
-    mkdirSync(this.dir, { recursive: true });
-    let path = join(this.dir, `feed-${compact(this.now())}.jsonl`);
+    makeFolder(this.io, this.dir);
+    let path = join(this.dir, `feed-${compact(this.io.now())}.jsonl`);
     for (let i = 2; existsSync(path); i++)
-      path = join(this.dir, `feed-${compact(this.now())}-${i}.jsonl`);
+      path = join(this.dir, `feed-${compact(this.io.now())}-${i}.jsonl`);
     this.fd = openSync(path, "a");
     this.size = existsSync(path) ? statSync(path).size : 0;
     this.written.push(path);
@@ -265,10 +268,10 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
   const start = saved ? Date.parse(saved.start) : cursor;
   const seen = new Map<string, number>(saved?.seen ?? []);
   await checkSources(io, home, target, sources, (fixed) => `plog feed ${conn} -c ${fixed}`);
-  const files = dir ? new FeedFiles(dir, rotate, () => io.now()) : undefined;
+  const files = dir ? new FeedFiles(io, dir, rotate) : undefined;
 
   const save = () =>
-    writeState(stateFile, {
+    writeState(io, stateFile, {
       version: STATE_VERSION,
       conn,
       sources,

@@ -183,7 +183,7 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
     };
   };
   const file = join(input.dir, "changes.json");
-  writeJsonFile(file, { changes: wanted.map((c) => describe(c, true)), restarts: restarted });
+  writeJsonFile(io, file, { changes: wanted.map((c) => describe(c, true)), restarts: restarted });
 
   const quiet = wanted.filter((c) => c.flags.some((f) => f.startsWith("no_change")));
   const loud = wanted.filter((c) => !quiet.includes(c) && c.type !== "restart");

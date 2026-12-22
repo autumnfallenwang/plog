@@ -84,6 +84,27 @@ describe("send (every request plog makes)", () => {
     expect(calls).toBe(4);
   });
 
+  it("says that the network is blocked, as in an agent's sandbox, and doesn't retry", async () => {
+    for (const code of ["EPERM", "EACCES"]) {
+      const tenant = fakeTenant({
+        failures: [{ path: "/monitoring/logs/sources", network: code }],
+      });
+      const io = memoryIo({}, { fetch: tenant.fetch });
+      const e = await get(io).catch((x) => x);
+      expect(e.message).toContain(`the system doesn't let plog use the network (${code})`);
+      expect(e.why).toMatch(/sandbox often blocks the network: allow it for plog/);
+      expect(e.why).not.toMatch(/tenant|rate limit/);
+      expect(tenant.requests).toHaveLength(1);
+    }
+    // A sandbox that blocks name lookups looks like a wrong host name: say both.
+    const lookup = fakeTenant({
+      failures: [{ path: "/monitoring/logs/sources", network: "EAI_AGAIN", times: 9 }],
+    });
+    const e = await get(memoryIo({}, { fetch: lookup.fetch })).catch((x) => x);
+    expect(e.message).toMatch(/host not found/);
+    expect(e.why).toMatch(/platform URL.*sandbox/);
+  });
+
   it("doesn't retry a TLS error", async () => {
     const tenant = fakeTenant({
       failures: [{ path: "/monitoring/logs/sources", network: "ERR_TLS_CERT_ALTNAME_INVALID" }],

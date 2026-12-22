@@ -274,6 +274,9 @@ export interface Starts {
   am: number[];
 }
 
+/** Requests that change nothing. A tool's HEAD on the log keys was listed as four changes (live). */
+const READS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
+
 /** Whether readChanges makes something of an event: a config or environment write, or a start. */
 export function isChangeEvent(e: LogEvent): boolean {
   const text = textOf(e);
@@ -283,7 +286,7 @@ export function isChangeEvent(e: LogEvent): boolean {
   if (e.source === "am-config" || e.source === "idm-config") return p.objectId !== undefined;
   if (!/^(environment|esv|promo|log)-access$/.test(e.source ?? "")) return false;
   const [method] = valuesAt(p, ["http", "request", "method"]);
-  return typeof method === "string" && method !== "GET";
+  return typeof method === "string" && !READS.has(method);
 }
 
 /** Whether a save changed nothing (see the no_change flag). */

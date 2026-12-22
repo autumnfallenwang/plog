@@ -2,7 +2,7 @@
 
 What plog includes so far and next, the questions still open, and the milestones, in the order of [ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md). Progress against this plan is logged in [progress.md](progress.md).
 
-**Updated:** 2026-12-21
+**Updated:** 2026-12-22
 
 ---
 
@@ -40,14 +40,14 @@ The full behaviour is in [design.md](design.md).
 | # | Question | Decide by |
 |---|---|---|
 | Q2 | Codex's skill path. **Answered in M10** from its docs: `.agents/skills` in the project, `~/.agents/skills` in the home folder ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)) | done |
-| Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
+| Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M11 |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? **Answered in M8: no.** The scope is refused for service accounts, and a token with the AM and IDM scopes gets a 401 from the log API | done |
 | Q11 | How far behind live must the feed stay to be complete? **Answered in M6:** everything searchable within 45 s on a busy sandbox source and 60 s on a dev tenant; default lag 2 minutes, overlap 30 s ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q12 | The feed's name and shape. **Decided in M6:** a new command, `plog feed`, search-based, with a state file to resume and size-based rotation ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? **Answered in M8: yes**, with a suffix (`<id>/0/1`), so plog searches for the id's root; idm-core's lines only mention it in their text | done |
 | Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads. **Answered in M8** for ESV writes, restarts and direct configuration sessions over 29 days ([research](research/paic-log-api.md#seen-live-in-m8)); no promotion was made in that time, so those are named from their path only | done |
-| Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
-| Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M7 |
+| Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M11 |
+| Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M11 |
 
 Q1 (the npm name) was decided in [ADR 0017](adr/0017-package-name.md). Q5–Q8 were settled by M4's live check ([ADR 0008](adr/0008-filter-on-the-tenant.md#amendment-m4-2026-12-21), [progress](progress.md#2026-12-21)): the noise list (pctl's and frodo's plus 6 observed, used only with `--split-noise`) and `noise.json`'s format; every source is JSON except idm-core, and one `--level` filter covers both kinds; comma-joined sources work in one request; a split fragment is a text event from a JSON source, and milliseconds are accepted.
 
@@ -125,6 +125,10 @@ Done ([progress](progress.md#2026-12-22), [ADR 0025](adr/0025-watch-and-incident
 `skills/plog/` (SKILL.md and references, most of them generated), `skill install | uninstall | list | show`, skill lint, install tests, the `agents` help topic; tried in Claude Code and Codex. It teaches every command built by then, and the rules found on the way (tail to watch, search after the lag for a complete record; filters on the tenant; the shared rate limit).
 
 Done ([progress](progress.md#2026-12-22), [ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)): the skill starts from the question and points at the command that answers it; most of its references are generated from the help. Tried with Claude Code and Codex on a made-up outage. Left for M11: the skill inside the single binaries, and a try on a live tail.
+
+### Before the release: a last look for gaps ✅
+
+What an installed plog must not get wrong, found by reading the needs, the design and the CLI side by side ([progress](progress.md#2026-12-22)): split large events are joined for the analysis commands ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); output files are private and `plog-out/` ignores itself in git ([ADR 0028](adr/0028-output-files-are-private.md)); the skill is tried by both agents on a live sandbox.
 
 ### M11: first release ⬜
 

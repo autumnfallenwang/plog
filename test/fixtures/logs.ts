@@ -100,6 +100,20 @@ export function fragment(timestamp: string, source = "am-access"): FakeEvent {
   };
 }
 
+/** An event as the tenant stores it when it is too large for one entry: its JSON in two texts. */
+export function split(e: FakeEvent, at = 0.5, laterMs = 0): [FakeEvent, FakeEvent] {
+  const text = JSON.stringify(e.payload);
+  const cut = Math.floor(text.length * at);
+  const half = (timestamp: string, payload: string): FakeEvent => ({
+    timestamp,
+    type: "text/plain",
+    source: e.source,
+    payload,
+  });
+  const later = new Date(Date.parse(e.timestamp) + laterMs).toISOString();
+  return [half(e.timestamp, text.slice(0, cut)), half(later, text.slice(cut))];
+}
+
 /** n events, one every `stepSeconds`, oldest first, ending `endMinutesAgo` before the clock. */
 export function series(
   n: number,

@@ -1,13 +1,12 @@
-import { closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, isAbsolute, relative } from "node:path";
 import { shellWord } from "../cli/parse";
 import { ExitCode, PlogError, UsageError } from "../core/exit";
-import { TEXT_SOURCES } from "../core/filters";
 import { expandPath } from "../core/home";
 import type { Io } from "../core/io";
-import type { LogEvent } from "../core/logapi";
+import { makeFolder, PRIVATE } from "../core/outfiles";
 
-/** What search and tail share: sources, output files, fragments of split entries. */
+/** What search and tail share: sources and output files. */
 
 /** -c a,b,c → [a, b, c]: trimmed, de-duplicated, none empty. pctl defaulted to idm-config. */
 export function parseSources(text: unknown, command: string, conn: string): string[] {
@@ -50,14 +49,6 @@ export function shown(io: Io, path: string): string {
   return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : path;
 }
 
-/**
- * The tenant stores a JSON event too large for one entry as two text/plain entries. Every source
- * but idm-core is JSON (live), so a text event from one of them is a fragment of a split entry.
- */
-export function isFragment(e: LogEvent): boolean {
-  return e.type === "text/plain" && typeof e.source === "string" && !TEXT_SOURCES.has(e.source);
-}
-
 /** An events file opened for writing, written a batch at a time (a killed run keeps it). */
 export class EventFile {
   private fd: number;
@@ -66,8 +57,8 @@ export class EventFile {
     private readonly io: Io,
   ) {
     try {
-      mkdirSync(dirname(path), { recursive: true });
-      this.fd = openSync(path, "w");
+      makeFolder(io, dirname(path));
+      this.fd = openSync(path, "w", PRIVATE);
     } catch (e) {
       throw cantWrite(path, e);
     }
@@ -101,14 +92,14 @@ function cantWrite(path: string, e: unknown): PlogError {
 }
 
 /** A result file of an analysis command (stats.json, patterns.json), with its folder. */
-export function writeJsonFile(path: string, value: unknown): void {
-  writeTextFile(path, `${JSON.stringify(value, null, 2)}\n`);
+export function writeJsonFile(io: Io, path: string, value: unknown): void {
+  writeTextFile(io, path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-export function writeTextFile(path: string, text: string): void {
+export function writeTextFile(io: Io, path: string, text: string): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
+    makeFolder(io, dirname(path));
+    writeFileSync(path, text, { mode: PRIVATE });
   } catch (e) {
     throw cantWrite(path, e);
   }

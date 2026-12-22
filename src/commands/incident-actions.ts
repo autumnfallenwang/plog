@@ -187,7 +187,7 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
   const timeline = timelineOf(facts).map((i) => ({ ...i, text: tidy(i.text) }));
   const result = together(reads, input, window);
   const report = join(input.dir, "report.md");
-  writeTextFile(report, markdown(facts, found, timeline, { input, result, tidy }));
+  writeTextFile(io, report, markdown(facts, found, timeline, { input, result, tidy }));
 
   const lines = timeline.map((i) => `${clock(i.at)}  ${i.text}`);
   printCompact(io, {
@@ -250,6 +250,7 @@ function together(
   return {
     window: window ?? null,
     events: reads.reduce((n, r) => n + r.events, 0),
+    joined: reads.reduce((n, r) => n + r.joined, 0),
     pages: reads.reduce((n, r) => n + r.pages, 0),
     covered: first && last ? { first, last } : null,
     truncated: short_.length > 0,

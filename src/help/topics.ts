@@ -124,7 +124,11 @@ Lines without a level (idm-core headers and stack traces) are left out unless --
 SPLIT ENTRIES
 The tenant stores a JSON event too large for one entry as two text/plain entries. A field filter
 can't match those, so plog warns (field_filter_split) and shows the "(…) or /payload co "…""
-form that catches both halves. Fragments that do arrive are counted (split_entries) and kept.
+form that catches both halves. search, tail and feed keep both entries as sent, and search counts
+them (split_entries). The analysis commands put the two halves together before they count or
+compare, and say how many (joined); split_entries then counts halves without a partner. changes
+and incident see split config changes this way; trace and watch ask the tenant by field, so a
+split event doesn't reach them.
 
 NOISE
 Nothing is dropped after download: by default the files hold every event the tenant returned.
@@ -188,10 +192,13 @@ tail endpoint sends twice, byte for byte, is written once and counted in duplica
 
 Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
 credentials, token, secret and password fields, Authorization and Cookie values, emails);
---no-mask shows them as returned. The files are never masked.
+--no-mask shows them as returned. The files are never masked, so only their owner can read them;
+feed's files keep the system's usual permissions, for shippers that run as another user.
+./plog-out/ gets a .gitignore that keeps it out of git; a folder named with -o elsewhere doesn't.
 
 stats, patterns, trace, changes and incident print the same fields about what was read (window,
-filters, events, truncated, covered, warnings), then their result, next (commands worth running
+filters, events, truncated, covered, warnings; joined when large events came in two entries and
+were put together, see plog help filters), then their result, next (commands worth running
 next) and files. What they print from events is masked the same way. The warning unreadable_lines
 counts lines of an --in file that aren't events.
 

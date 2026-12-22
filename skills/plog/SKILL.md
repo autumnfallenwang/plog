@@ -3,7 +3,7 @@ name: plog
 description: Answers questions about what happened in a PingOne Advanced Identity Cloud (PAIC, formerly ForgeRock Identity Cloud) tenant from its AM and IDM logs, with the plog command line. Use it for failed logins or journeys, errors, outages, slow or failed requests, a transaction id, config or ESV changes, restarts, and for watching logs during a test or deployment. Also for sending PAIC logs to Elasticsearch or Loki. Not for changing a tenant - plog only reads.
 metadata:
   plog-version: "0.1.0-dev"
-  plog-digest: "4d82ec146574c288"
+  plog-digest: "1a1a9d31ad5121b5"
 ---
 
 # plog: PAIC logs
@@ -22,6 +22,8 @@ No profile for the environment? Say that you can't look yet, and give the user t
 ```sh
 plog conn add prod --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
 ```
+
+plog reads the tenant over the network. If it says that the network is blocked or the host isn't found, your sandbox may be the reason: ask for permission to run plog outside it.
 
 ## Start from the question
 
@@ -76,11 +78,12 @@ Events arrive 1 to 3 minutes late: wait 3 minutes after the test before you ask 
 
 1. **Never print raw events** into the conversation: no `cat` or `head` on `events.jsonl`, no `--no-mask`. Events hold tokens, names and email addresses, and there can be thousands a minute. plog masks what it prints itself. When no plog command answers the question, a script may read the file, but it prints counts, times or single fields, never whole events.
 2. **Never print a token or secret.** `plog token get` prints a live access token: use it only inside a command, `$(plog token get dev)`.
-3. **Keep `plog-out/` out of git.** It holds real log events. In a repository, check that it is ignored before you commit anything.
+3. **Keep log events out of git.** `./plog-out/` ignores itself. If you pick another folder with `-o` inside a repository, make sure git ignores it before you commit anything.
 4. **Filter on the tenant** with `--level`, `-q` and `--txid`, and keep the window as short as the question allows. `idm-core` and a debug-level `am-core` can log thousands of lines a second.
-5. **Share the rate limit.** Everyone who reads an environment shares 60 requests a minute. One `watch` or `tail` per environment; others follow its file with `plog watch --in <file>`. Don't run several plog commands at once against the same environment.
-6. **Give times a zone.** `--since 2h`, or `--from` and `--to` with `Z` or an offset. When a user names a local time, convert it and say which time you used.
-7. **Report what you saw.** Name the window, the sources and whether the result was complete. An order of events is not a cause: say what is a fact and what you conclude from it.
+5. **Expect minutes, not seconds, for long windows.** A request brings 1,000 events at most, and `changes` or `incident` over several days take 1 to 5 minutes: give the command a timeout of 10 minutes, or run it in the background. To see what is new, compare with the hour before (`--baseline 1h`), also when the question says "earlier today", and say so in the answer: a whole day of a busy source can be 500 requests. Add `--max-events 20000` when you don't know how busy it is.
+6. **Share the rate limit.** Everyone who reads an environment shares 60 requests a minute. One `watch` or `tail` per environment; others follow its file with `plog watch --in <file>`. Don't run several plog commands at once against the same environment.
+7. **Give times a zone.** `--since 2h`, or `--from` and `--to` with `Z` or an offset. When a user names a local time, convert it and say which time you used.
+8. **Report what you saw.** Name the window, the sources and whether the result was complete. An order of events is not a cause: say what is a fact and what you conclude from it.
 
 ## Read when needed
 

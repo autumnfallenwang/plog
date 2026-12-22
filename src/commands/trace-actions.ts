@@ -107,7 +107,7 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
     .ranked()
     .filter((p) => /^(ERROR|SEVERE|FATAL|WARN|WARNING)$/.test(p.level ?? ""));
   const file = join(input.dir, "timeline.txt");
-  writeTextFile(file, lines.map((l) => `${lineText(l, 2000)}\n`).join(""));
+  writeTextFile(io, file, lines.map((l) => `${lineText(l, 2000)}\n`).join(""));
 
   const by = new Map<string, number>();
   for (const e of events) by.set(e.source ?? "?", (by.get(e.source ?? "?") ?? 0) + 1);

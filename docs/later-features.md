@@ -44,8 +44,8 @@ Every analysis command also takes `--in <file>`, to analyze a saved file without
 - Follow one request live: take the transaction id a test just used and print its trace as events arrive. `plog trace` takes about 1.5 s once they are there.
 - `plog query "<SQL>" <file>`: SQL over saved JSONL with embedded DuckDB (no server). A native module, so an optional add-on rather than part of the single binary.
 - For people who want to browse a saved or live file: document [lnav](https://lnav.org/) (filters, histograms, follows a growing file) as the local viewer, instead of running ELK.
-- Re-join split large JSON entries (see `split_entries` in [design.md](design.md#search)).
-- `plog-out/` ignoring itself in git (a `.gitignore` inside it): the skill now works in project folders, and the folder holds real events.
+- Names for tenant admins in `changes`: they show as ids, because a service account may not read them (403). An ESV's `lastChangedBy` may name the person behind a change made at the same time; a name found that way would have to be marked as inferred.
+- Clearing out old runs: nothing removes them from `plog-out/`, and a busy day of analysis can leave hundreds of megabytes.
 - `plog doctor`: auth works, quota left, clock skew, version, skill version.
 - Time helpers: `--around <ts> --span 30m`.
 - A thin, read-only MCP server over the same core, only if a user without a shell appears ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).

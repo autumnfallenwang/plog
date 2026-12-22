@@ -1,9 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ExitCode, PlogError, UsageError } from "./exit";
 import { expandPath } from "./home";
 import type { Io } from "./io";
 import { isPlainObject, parseJsonQuietly } from "./json";
+import { makeFolder, PRIVATE } from "./outfiles";
 import { closest } from "./suggest";
 import { utc, type WindowInput } from "./time";
 
@@ -43,8 +44,8 @@ export function addMark(io: Io, label: string): { mark: Mark; before?: Mark } {
   const mark = { label, at: utc(io.now()) };
   const file = marksFile(io);
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    appendFileSync(file, `${JSON.stringify(mark)}\n`);
+    makeFolder(io, dirname(file));
+    appendFileSync(file, `${JSON.stringify(mark)}\n`, { mode: PRIVATE });
   } catch (e) {
     throw new PlogError(ExitCode.Failure, {
       message: `can't write ${file} (${(e as NodeJS.ErrnoException).code ?? e}).`,

@@ -11,6 +11,7 @@ import {
   templateOf,
 } from "../core/patterns";
 import { savedEvents, savedFiles } from "../core/saved";
+import { joinSplit } from "../core/split";
 import { parseDuration, RETENTION_MS, utc, type Window } from "../core/time";
 import type { RunContext } from "../help/spec";
 import { wholeNumber } from "./fetch";
@@ -75,7 +76,7 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
   if (baseline) {
     const c = collect("baseline");
     if (baseline.files) {
-      for (const { event } of savedEvents(baseline.files, { bad: 0 })) c.event(event);
+      for (const { event } of joinSplit(savedEvents(baseline.files, { bad: 0 }))) c.event(event);
       baselineRead = { file: baseline.shown, truncated: false };
     } else {
       const window = baseline.window as Window;
@@ -112,7 +113,7 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
     };
   };
   const patternsFile = join(input.dir, "patterns.json");
-  writeJsonFile(patternsFile, { patterns: ranked.map(describe) });
+  writeJsonFile(io, patternsFile, { patterns: ranked.map(describe) });
 
   // New patterns matter more than frequent ones, so those the top list leaves out are named too.
   const shownPatterns = ranked.slice(0, top);

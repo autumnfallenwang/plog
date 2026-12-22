@@ -63,8 +63,8 @@ Commands, tests, docs flow and release steps: [docs/development.md](docs/develop
 
 | Doc | What's in it |
 |---|---|
-| [docs/design.md](docs/design.md) | What v0.1 is and how it behaves: commands, options, output, help, skill |
-| [docs/plan.md](docs/plan.md) | v0.1 scope, open questions, milestones with status |
+| [docs/design.md](docs/design.md) | What plog is and how it behaves: commands, options, output, help, skill |
+| [docs/plan.md](docs/plan.md) | Scope, open questions, milestones with status |
 | [docs/progress.md](docs/progress.md) | Dated log of what was done and decided |
 | [docs/adr/](docs/adr/) | Architecture decision records, one decision each |
 | [docs/background.md](docs/background.md) | Why plog exists: what went wrong with earlier tools |
@@ -105,6 +105,8 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0024](docs/adr/0024-trace-and-changes.md) | `trace` follows the root of a transaction id; `changes` reads every source of change and groups by save |
 | [0025](docs/adr/0025-watch-and-incident.md) | `watch` prints a line when something happens and ends on a condition; `incident` puts facts in order and names no cause |
 | [0026](docs/adr/0026-skill-install-both-here-update-uninstall.md) | `skill install` serves both agents in the current folder, updates in place, and has an uninstall |
+| [0027](docs/adr/0027-join-split-entries-when-analysing.md) | Large events the tenant stored in two entries are joined for the analysis commands, never in the files |
+| [0028](docs/adr/0028-output-files-are-private.md) | Output files are readable by their owner only, `feed`'s excepted; `plog-out/` ignores itself in git |
 
 ## License
 

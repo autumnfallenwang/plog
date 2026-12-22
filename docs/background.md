@@ -97,7 +97,7 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | Results come oldest first | `covered` shows the span fetched; truncation drops the newest, and the summary says so | v0.1 |
 | Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` adds what tail didn't bring | v0.1 / M9 |
 | Tail first call covers 15 s, then re-sends batches | `tail` de-duplication | v0.1 |
-| Large JSON events stored as two text entries | `split_entries` warning when fragments arrive; re-joining later | v0.1 / later |
+| Large JSON events stored as two text entries | the file keeps both; the analysis commands join them ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); `split_entries` warns about halves left over | built |
 | Filter path without `/` → opaque 500; window over 24 h → opaque 400 | filters checked before sending; windows split automatically | v0.1 |
 | Requests time out on the tenant after 60 s | each request times out at 60 s and is retried with backoff | v0.1 (M4) |
 | Large JSON events missed by field filters | `field_filter_split` warning with the `or /payload co` form | v0.1 (M4) |

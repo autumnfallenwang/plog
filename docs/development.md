@@ -66,7 +66,7 @@ plog/
 ```jsonc
 {
   "name": "@autumnfallenwang/plog",               // ADR 0017; the command is plog
-  "version": "0.1.0-dev",                      // 0.1.0 at the release (M7)
+  "version": "0.1.0-dev",                      // 0.1.0 at the release (M11)
   "type": "module",
   "bin": { "plog": "dist/cli.js" },           // tsup output, starts with #!/usr/bin/env node
   "files": ["dist", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
@@ -132,7 +132,7 @@ Every change: a branch from an up-to-date `main` (`feat/`, `fix/`, `docs/`, `cho
 As decided in [ADR 0016](adr/0016-docs-flow.md):
 
 - **README:** what plog is, status, install, quick use, develop, a docs table, a decisions table.
-- **[plan.md](plan.md):** v0.1 in/out, open questions, milestones M0–M7 with status (✅ ⬜ 🔄).
+- **[plan.md](plan.md):** what is in and out, open questions, milestones with status (✅ ⬜ 🔄).
 - **[progress.md](progress.md):** dated entries, newest first; each says what was done, tests added, and what was checked by hand (with commit ids).
 - **[adr/](adr/):** one decision per file from [the template](adr/0000-template.md) (Status, Date, Context, Decision, Alternatives considered, Consequences); the 16 accepted so far are listed in the README.
 - **Rules:** a decision → ADR + plan updated + progress entry. A command or option change → help spec, skill and docs in the same commit (the help lint and skill lint enforce names). `CHANGELOG.md` gets one section per release.

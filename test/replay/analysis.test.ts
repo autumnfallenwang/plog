@@ -17,6 +17,7 @@ import {
   scheduledTask,
   series,
   sessionCreated,
+  split,
   treeLogin,
 } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
@@ -373,6 +374,8 @@ describe("plog changes", () => {
     idmConfig(ago(44), "endpoint/x", { a: 1 }, { a: 1 }),
     request(ago(40), "PUT", "/environment/variables/esv-a", "200", { source: "esv-access" }),
     request(ago(39), "GET", "/environment/variables/esv-a", "200", { source: "esv-access" }),
+    request(ago(39), "HEAD", "/keys", "404", { source: "log-access" }),
+    request(ago(39), "OPTIONS", "/keys", "200", { source: "log-access" }),
     request(ago(38), "POST", "/environment/startup", "200", { source: "esv-access" }),
     idmReady(ago(34)),
     amBoot(ago(30)),
@@ -404,6 +407,61 @@ describe("plog changes", () => {
     expect(r.out + file("c/changes.json")).not.toContain("hunter");
     expect(file("c/events.jsonl")).toContain("hunter2");
     expect(tenant.requests.filter((q) => q.url.includes("/monitoring/logs?"))).toHaveLength(2);
+  });
+
+  /** repo.ds replaced by an object without most of its keys, too large for one entry. */
+  const replaced = idmConfig(
+    ago(20),
+    "repo.ds",
+    { embedded: false, mapping: {}, security: {}, ldap: {}, queries: { all: "x".repeat(500) } },
+    { queries: {} },
+  );
+
+  it("joins a change the tenant stored in two entries, and keeps both in the file", async () => {
+    const halves = split(replaced);
+    const stored = byTime([...events, ...halves]);
+    const live = await h.plog(["changes", "dev", "--since", "1h", "-o", "s"], {
+      tenant: fakeTenant({ events: stored }),
+    });
+    const saved = await h.plog(["changes", "--in", "s", "-o", "s2"]);
+    for (const r of [live, saved]) {
+      expect(r.code, r.err).toBe(0);
+      expect(r.json.changes).toBe(7);
+      expect(r.json.joined).toBe(1);
+      const change = r.json.items.find((i: { object: string }) => i.object === "repo.ds");
+      expect(change.flags).toContainEqual(expect.stringMatching(/^full_replace: 4 of 5/));
+      expect(JSON.stringify(r.json.warnings)).not.toContain("split_entries");
+    }
+    // An event counts once, though the file holds both entries, byte for byte.
+    const kept = `${file("s/events.jsonl")}${file("s/idm-ready.jsonl")}`.trim().split("\n");
+    expect(live.json.events).toBe(kept.length - 1);
+    for (const half of halves) expect(kept).toContain(JSON.stringify(half));
+  });
+
+  it("says so when only half of a large event is there", async () => {
+    const tenant = fakeTenant({ events: byTime([...events, split(replaced)[0]]) });
+    const r = await h.plog(["changes", "dev", "--since", "1h"], { tenant });
+    expect(r.json.changes).toBe(6);
+    expect(r.json).not.toHaveProperty("joined");
+    expect(r.json.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "split_entries",
+        count: 1,
+        message: expect.stringMatching(/may be missing from the result/),
+      }),
+    );
+  });
+
+  it("filters a saved file by the fields of the whole event", async () => {
+    h.write("big.jsonl", jsonl([...split(replaced), amAccess(ago(10))]));
+    const argv = ["stats", "--in", "big.jsonl", "--group", "objectId"];
+    const all = await h.plog(argv);
+    expect(all.json).toMatchObject({ events: 2, joined: 1, groups: { "repo.ds": 1 } });
+    const some = await h.plog([...argv, "-q", '/payload/objectId eq "repo.ds"']);
+    expect(some.json).toMatchObject({ events: 1, joined: 1 });
+    const none = await h.plog([...argv, "-q", '/payload/objectId eq "other"']);
+    expect(none.json.events).toBe(0);
+    expect(none.json).not.toHaveProperty("joined");
   });
 
   it("names the admin behind AM's internal user, by the session", async () => {

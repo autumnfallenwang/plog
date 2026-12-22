@@ -61,7 +61,11 @@ Lines without a level (idm-core headers and stack traces) are left out unless --
 SPLIT ENTRIES
 The tenant stores a JSON event too large for one entry as two text/plain entries. A field filter
 can't match those, so plog warns (field_filter_split) and shows the "(…) or /payload co "…""
-form that catches both halves. Fragments that do arrive are counted (split_entries) and kept.
+form that catches both halves. search, tail and feed keep both entries as sent, and search counts
+them (split_entries). The analysis commands put the two halves together before they count or
+compare, and say how many (joined); split_entries then counts halves without a partner. changes
+and incident see split config changes this way; trace and watch ask the tenant by field, so a
+split event doesn't reach them.
 
 NOISE
 Nothing is dropped after download: by default the files hold every event the tenant returned.

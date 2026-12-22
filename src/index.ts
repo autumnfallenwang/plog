@@ -1,7 +1,7 @@
 /**
  * plog as a library: the same core the CLI uses, so a later read-only MCP server can call it
- * (ADR 0011). So far: profiles, credentials, the token grant and the log source list (M3);
- * search and tail come in M4–M5.
+ * (ADR 0011). So far: profiles, credentials, the token grant and the log source list. The commands
+ * themselves run through main().
  */
 export { allCommands, tree } from "./commands/index";
 export { DEFAULT_SCOPES, getToken, type TokenGrant } from "./core/auth";

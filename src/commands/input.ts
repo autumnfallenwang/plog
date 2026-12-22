@@ -16,6 +16,7 @@ import { compileFilter } from "../core/localfilter";
 import { checkSources, type LogApiTarget, type LogEvent } from "../core/logapi";
 import { withMarks } from "../core/marks";
 import { savedEvents, savedFiles } from "../core/saved";
+import { isFragment, Joiner, joinSplit } from "../core/split";
 import {
   clampToRetention,
   local,
@@ -25,13 +26,14 @@ import {
   type Window,
 } from "../core/time";
 import type { RunContext } from "../help/spec";
-import { fetchEvents, type Warning, wholeNumber, windowWarnings } from "./fetch";
-import { compact, EventFile, isFragment, parseSources, resolvePath, shown, word } from "./log-run";
+import { fetchEvents, halvesAlone, type Warning, wholeNumber, windowWarnings } from "./fetch";
+import { compact, EventFile, parseSources, resolvePath, shown, word } from "./log-run";
 
 /**
  * What the analysis commands read (ADR 0023): a tenant's stored events, fetched as search does
  * into the run's folder, or with --in a file plog saved, without any request. The same options
- * work on both; on a file plog applies them itself, with the tenant's rules.
+ * work on both; on a file plog applies them itself, with the tenant's rules. The commands get
+ * whole events: the two halves of a split one are joined on the way (ADR 0027), the file keeps them.
  */
 
 /** The options every analysis command shares (log-options.ts, analysisOptions). */
@@ -65,7 +67,10 @@ export interface ReadQuery {
 
 export interface ReadResult {
   window: Window | null;
+  /** Events read, a joined one counted once. */
   events: number;
+  /** Large events put together from the two entries the tenant stored. */
+  joined: number;
   pages: number;
   covered: { first: string; last: string } | null;
   truncated: boolean;
@@ -170,6 +175,7 @@ export async function openInput(
         io.err(`sources: ${sources.join(",")}; filter: ${q.filter ?? "none"}\n`);
       }
       const file = new EventFile(join(dir, q.file), io);
+      const joiner = new Joiner();
       let got: Awaited<ReturnType<typeof fetchEvents>>;
       try {
         got = await fetchEvents(
@@ -183,14 +189,21 @@ export async function openInput(
             maxEvents: q.maxEvents,
             query: q.query,
           },
-          { file, onEvent },
+          {
+            file,
+            onEvent: (event, line) => {
+              for (const e of joiner.push({ event, line })) onEvent(e.event, e.line);
+            },
+          },
         );
+        for (const e of joiner.rest()) onEvent(e.event, e.line);
       } finally {
         file.close();
       }
       return {
         window: { from: kept?.from ?? window.from, to: window.to },
-        events: got.events,
+        events: got.events - joiner.joined,
+        joined: joiner.joined,
         pages: got.pages,
         covered: got.first && got.last ? { first: got.first, last: got.last } : null,
         truncated: got.reason !== undefined,
@@ -203,7 +216,8 @@ export async function openInput(
           sources,
           filter: q.own,
           query: q.query,
-          fragments: got.fragments,
+          fragments: got.fragments - 2 * joiner.joined,
+          alone: true,
         }),
         file: file.shown,
         failure: got.failure,
@@ -234,7 +248,13 @@ function savedInput(
       let first: string | undefined;
       let last: string | undefined;
       let reason: string | undefined;
-      for (const { event, line } of savedEvents(files, stats)) {
+      let joined = 0;
+      const joiner = new Joiner();
+      let whole = 0;
+      for (const { event, line } of joinSplit(savedEvents(files, stats), joiner)) {
+        // Joined just now: counted below only if the filters keep it.
+        const both = joiner.joined > whole;
+        whole = joiner.joined;
         if (q.sources && !inSources(event, q.sources)) continue;
         if (q.window) {
           const t = timeOf(event);
@@ -247,6 +267,7 @@ function savedInput(
           break;
         }
         events++;
+        if (both) joined++;
         if (isFragment(event)) fragments++;
         if (typeof event.timestamp === "string") {
           if (first === undefined || event.timestamp < first) first = event.timestamp;
@@ -262,16 +283,11 @@ function savedInput(
           count: stats.bad,
         });
       }
-      if (fragments > 0) {
-        warnings.push({
-          code: "split_entries",
-          message: `${fragments} event${fragments === 1 ? " is a fragment" : "s are fragments"} of large entries the tenant split in two (text from a JSON source)`,
-          count: fragments,
-        });
-      }
+      if (fragments > 0) warnings.push(halvesAlone(fragments));
       return {
         window: q.window ?? null,
         events,
+        joined,
         pages: 0,
         covered: first && last ? { first, last } : null,
         truncated: reason !== undefined,
@@ -355,6 +371,7 @@ export function inputSummary(
     window: r.window ? { from: utc(r.window.from), to: utc(r.window.to) } : null,
     filters: { query: asked.filter ?? null, txid: o.txid ?? null, level: asked.level },
     events: r.events,
+    ...(r.joined > 0 ? { joined: r.joined } : {}),
     ...(input.conn !== null
       ? { requests: input.stats.requests, rate_limit_waits: input.stats.rateLimitWaits }
       : {}),
@@ -407,6 +424,7 @@ function merged(reads: readonly ReadResult[]): ReadResult {
     return {
       window: a.window,
       events: a.events + b.events,
+      joined: a.joined + b.joined,
       pages: a.pages + b.pages,
       covered: ends.length
         ? {

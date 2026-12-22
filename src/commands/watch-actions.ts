@@ -8,6 +8,7 @@ import { compileFilter } from "../core/localfilter";
 import { checkSources, type LogEvent } from "../core/logapi";
 import { maskText } from "../core/mask";
 import { Follower, savedEvents, savedFiles } from "../core/saved";
+import { Joiner, joinSplit } from "../core/split";
 import { durationText } from "../core/stats";
 import { MINUTE_MS, parseDuration, utc } from "../core/time";
 import { type Condition, parseUntil, sourcesOf } from "../core/until";
@@ -162,7 +163,7 @@ export async function runWatch(ctx: RunContext): Promise<ExitCode> {
       summary: shown(io, file),
     },
   };
-  writeJsonFile(file, summary);
+  writeJsonFile(io, file, summary);
   io.err(`${JSON.stringify(summary, null, 2)}\n`);
 
   if (so?.failure) {
@@ -268,6 +269,7 @@ async function fromTenant(job: Job): Promise<Ended> {
   // brings waits until that is known.
   let ready = false;
   const waiting: LogEvent[] = [];
+  const joiner = new Joiner();
   // Only a help: whatever stops it, the watch goes on (tail reports a refused key itself).
   const learning = learn(job)
     .catch((e: unknown) => {
@@ -302,7 +304,7 @@ async function fromTenant(job: Job): Promise<Ended> {
       {
         events(batch) {
           file.write(batch.map((b) => b.line));
-          for (const b of batch) waiting.push(b.event);
+          for (const b of batch) waiting.push(...joiner.push(b).map((e) => e.event));
         },
         tick(now, so) {
           live.renew();
@@ -325,6 +327,7 @@ async function fromTenant(job: Job): Promise<Ended> {
       },
     );
     await learning;
+    waiting.push(...joiner.rest().map((e) => e.event));
     drain(io.now().getTime());
   } finally {
     live.end();
@@ -418,7 +421,7 @@ async function fromFile(job: Job): Promise<Ended> {
     });
   }
   let clock: number | undefined;
-  for (const { event } of savedEvents(files, { bad: 0 })) {
+  for (const { event } of joinSplit(savedEvents(files, { bad: 0 }))) {
     if (!keep(event)) continue;
     const t = timeOf(event);
     if (!Number.isNaN(t)) {
@@ -447,17 +450,20 @@ async function follow(
   const { io } = job.ctx;
   const file = shown(io, path);
   const follower = new Follower(path);
+  const joiner = new Joiner();
+  const added = (onEvent: (e: LogEvent) => void) =>
+    follower.read((event, line) => {
+      for (const e of joiner.push({ event, line })) if (keep(e.event)) onEvent(e.event);
+    });
   if (job.before !== undefined) {
     // A watch keeps the hour before it beside its events: what it knew, this one knows too.
     const beside = join(dirname(path), "baseline.jsonl");
     if (existsSync(beside)) {
-      for (const { event } of savedEvents([beside], { bad: 0 })) watcher.baseline(event);
+      for (const { event } of joinSplit(savedEvents([beside], { bad: 0 }))) watcher.baseline(event);
     }
-    follower.read((e) => {
-      if (keep(e)) watcher.baseline(e);
-    });
+    added((e) => watcher.baseline(e));
     watcher.endBaseline();
-  } else follower.read(() => {});
+  } else added(() => {});
   io.err(`following ${file}: ${watcher.miner.all.length} patterns known from it\n`);
   job.begin(input.started.getTime());
   const nap = napper(io, { duration, started: input.started });
@@ -466,9 +472,7 @@ async function follow(
     for (;;) {
       // Asked before reading, so nothing it wrote at the end is left unread.
       const more = alive();
-      follower.read((e) => {
-        if (keep(e)) watcher.push(e, io.now().getTime());
-      });
+      added((e) => watcher.push(e, io.now().getTime()));
       if (job.round(io.now().getTime())) return end("condition", "condition met");
       if (nap.stopping()) return end("interrupt", "stopped with Ctrl-C");
       if (nap.over()) return end("duration", `${o.duration} passed`);

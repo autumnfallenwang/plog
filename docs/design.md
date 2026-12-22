@@ -1,8 +1,8 @@
-# Design: plog v0.1
+# Design
 
-What plog v0.1, the first version, is and how it behaves. Why it exists: [background.md](background.md). The decisions behind it: [adr/](adr/). Later features: [later-features.md](later-features.md). How it's built and released: [development.md](development.md).
+What plog is and how it behaves. Why it exists: [background.md](background.md). The decisions behind it: [adr/](adr/). Later features: [later-features.md](later-features.md). How it's built and released: [development.md](development.md).
 
-**Updated:** 2026-12-21
+**Updated:** 2026-12-22
 
 ## Purpose and scope
 
@@ -20,7 +20,7 @@ Out of scope: running log backends (ELK, Loki), journey testing, writing to tena
 5. **Filter on the tenant.** Level, query and transaction filters go into the API request, not applied after download.
 6. **Respect the shared rate limit.** 60 requests/min per environment, shared with every other reader; pace by the rate-limit headers.
 7. **Read-only.** plog never writes to a tenant.
-8. **Small releases.** v0.1 has only the core commands; each later release is used in real work before the next.
+8. **Small releases.** Each release is used in real work before the next.
 9. **First-hand only.** No frodo-cli or frodo-lib: no dependency, no calls to a `frodo` binary, no frodo connection profiles, no copied code. plog calls the PAIC REST APIs itself (`/monitoring/logs*`, the AM token endpoint) and keeps its own profiles.
 10. **The skill ships with the CLI.** An official agent skill lives in the same repo, carries the same version, and is updated in the same change as any command or option. It's tested like code.
 11. **Help explains itself.** Anyone, person or agent, can learn a command fully from `--help` alone: what it does, every option, examples, output, exit codes, traps. Errors say what was wrong and show the fixed command.
@@ -49,7 +49,7 @@ Requests carry `User-Agent: plog/<version>`, so a tenant's own access logs can t
 
 Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). No command prints a stored secret, not even in part: `conn show` says only where each one comes from (the file or a variable).
 
-## v0.1 commands
+## Commands
 
 ```
 plog
@@ -62,7 +62,7 @@ plog
 └── skill    install | uninstall | list | show   (the bundled agent skill)
 ```
 
-Later milestones add `stats`, `patterns` (M7), `trace`, `changes` (M8), `watch`, `mark` and `incident` (M9), described below.
+`feed`, `ship`, `stats`, `patterns`, `trace`, `changes`, `watch`, `mark`, `incident` and `skill` are described below as well.
 
 Shared options, on every command: `-v/--verbose` (more detail on stderr), `--home <dir>` (plog's folder), the help flags (`-h`, `-hh`, `-hhh`, `--help --json`) and `--version`. Everything else belongs to a command ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)).
 
@@ -141,7 +141,7 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
   - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so its last minutes may be incomplete. The warning gives that span. It is expected on every `--since` search (they end now); the help and the skill say so, so an agent doesn't treat it as a failure.
   - `field_filter_split`: the filter uses a JSON field path (from `-q`, or `--level` on a JSON source). The tenant stores large JSON events as two text/plain entries, which a field filter can't match, so plog can't see or count what it missed; the warning shows the `… or /payload co "…"` form that catches both halves.
   - `text_filter_json`: the filter matches whole payloads as text (`/payload co "…"`) and every source searched holds JSON events, where that never matches (checked live, M6).
-  - `split_entries`: fragments of split events did arrive; plog counts them, and the file keeps them as returned. A fragment is a `text/plain` event from a source other than idm-core, since every other source is JSON (plan Q8; the event type can't be filtered on the tenant: a 500). Re-joining them is left for a later release.
+  - `split_entries`: fragments of split events did arrive; plog counts them, and the file keeps them as returned. A fragment is a `text/plain` event from a source other than idm-core, since every other source is JSON (plan Q8; the event type can't be filtered on the tenant: a 500). The analysis commands put the two halves together and count that in `joined`; there the warning is left for halves without a partner ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)).
   - `retention`: part of the window is older than 30 days and was skipped.
 - **Requests:** when the tenant says 10 or fewer requests are left (`X-RateLimit-Remaining`, a rolling minute), plog pauses 2 s, longer the fewer are left, so other readers keep a share ([ADR 0022](adr/0022-pacing-on-a-rolling-limit.md)); a 429 waits for the announced reset (`X-RateLimit-Reset`). Each request times out after 60 s (the tenant's own limit); 5xx and network errors are retried with backoff. A path without its leading `/` is refused before sending (the tenant answers it with a bare 500).
 - **Limits:** `--max-events` caps the run (default: no cap; events always go to a file). When a cap or error stops the run early, `truncated` is `true` with `reason`, and `covered` shows the span actually fetched (results come oldest first).

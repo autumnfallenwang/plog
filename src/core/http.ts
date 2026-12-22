@@ -69,6 +69,10 @@ function waitMs(attempt: number, now: number, headers?: Headers, status?: number
   return Math.min(backoff, MAX_WAIT_MS);
 }
 
+const BLOCKED = "the system doesn't let plog use the network";
+const SANDBOX =
+  "An agent's sandbox often blocks the network: allow it for plog, or run the command outside the sandbox.";
+
 /** A short reason for a failed fetch, without the URL (it's printed separately). */
 function networkReason(e: unknown): { reason: string; retry: boolean } {
   if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
@@ -78,6 +82,10 @@ function networkReason(e: unknown): { reason: string; retry: boolean } {
   const code = cause?.code;
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
     return { reason: "host not found", retry: code === "EAI_AGAIN" };
+  }
+  // What a sandbox without network gives a program that tries (Codex's: live).
+  if (code === "EPERM" || code === "EACCES") {
+    return { reason: `${BLOCKED} (${code})`, retry: false };
   }
   if (code?.startsWith("ERR_TLS") || code?.includes("CERT")) {
     return { reason: `TLS error (${code})`, retry: false };
@@ -145,9 +153,11 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
     message: `couldn't get ${options.what} from ${host}: ${last.replace(/\.$/, "")}.`,
     why: proxy
       ? `${proxy} is set, but plog didn't go through it: Node's fetch ignores proxy variables unless NODE_USE_ENV_PROXY=1 is also set, which newer Node versions support (22.12 doesn't). See: plog help config`
-      : last === "host not found"
-        ? "Check the platform URL in the profile (plog conn show <name>) and your network."
-        : `plog tried ${tries} times with backoff; the tenant or the network may be down, or other readers are using up the rate limit.`,
+      : last.startsWith(BLOCKED)
+        ? SANDBOX
+        : last === "host not found"
+          ? `Check the platform URL in the profile (plog conn show <name>) and your network. ${SANDBOX}`
+          : `plog tried ${tries} times with backoff; the tenant or the network may be down, or other readers are using up the rate limit.`,
   });
 }
 

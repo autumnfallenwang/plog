@@ -4,8 +4,9 @@ import { firstValue, onlyTextMatch, TEXT_SOURCES, usesFieldPath } from "../core/
 import type { Io } from "../core/io";
 import { type LogApiTarget, type LogEvent, readLogs } from "../core/logapi";
 import { isNoise, type Noise } from "../core/noise";
+import { isFragment } from "../core/split";
 import { LAG_MS, MINUTE_MS, utc, type Window } from "../core/time";
-import { type EventFile, isFragment } from "./log-run";
+import type { EventFile } from "./log-run";
 
 /**
  * Reading stored events from the tenant, page by page, oldest first: what search does, shared by
@@ -151,7 +152,9 @@ export interface WarningFacts {
   sources: readonly string[];
   filter?: string;
   query?: string;
+  /** Halves of split entries; `alone` when the others were joined (ADR 0027). */
   fragments: number;
+  alone?: boolean;
 }
 
 export function windowWarnings(f: WarningFacts): Warning[] {
@@ -187,14 +190,26 @@ export function windowWarnings(f: WarningFacts): Warning[] {
       message: `/payload co, sw and eq match text payloads only, and ${f.sources.join(", ")} holds JSON events, so this filter can match nothing but fragments of split entries; name a field instead, such as /payload/message co "…"`,
     });
   }
-  if (f.fragments > 0) {
-    warnings.push({
-      code: "split_entries",
-      message: `${f.fragments} event${f.fragments === 1 ? " is a fragment" : "s are fragments"} of large entries the tenant split in two (text from a JSON source); the file keeps them as returned`,
-      count: f.fragments,
-    });
-  }
+  if (f.fragments > 0) warnings.push(f.alone ? halvesAlone(f.fragments) : halves(f.fragments));
   return warnings;
+}
+
+/** search keeps the entries as they came, so it only counts them. */
+function halves(count: number): Warning {
+  return {
+    code: "split_entries",
+    message: `${count} event${count === 1 ? " is a fragment" : "s are fragments"} of large entries the tenant split in two (text from a JSON source); the file keeps them as returned`,
+    count,
+  };
+}
+
+/** Halves the analysis couldn't join: what such an event says is in no finding. */
+export function halvesAlone(count: number): Warning {
+  return {
+    code: "split_entries",
+    message: `${count} event${count === 1 ? " is half" : "s are halves"} of large entries the tenant split in two, without the other half in what was read; plog can't tell what ${count === 1 ? "it says" : "they say"}, so a large event may be missing from the result`,
+    count,
+  };
 }
 
 /** --max-events and --top: a whole number of at least 1. */

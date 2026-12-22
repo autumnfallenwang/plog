@@ -11,6 +11,7 @@ import {
   jsonl,
   request,
   series,
+  split,
   treeLogin,
 } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
@@ -219,6 +220,68 @@ describe("plog watch", () => {
     expect(r.err).toMatch(/following live\.jsonl: 2 patterns known/);
     expect(r.out.match(/NEW.*/g)).toEqual([expect.stringMatching(/Something new/)]);
     expect(r.out).toMatch(/END {5}the run that wrote the file ended/);
+  });
+});
+
+describe("a change stored in two entries (ADR 0027)", () => {
+  const big = (at: string) =>
+    idmConfig(at, "repo.ds", { a: 1, big: "x".repeat(300) }, { a: 2, big: "x".repeat(300) });
+  const changed = expect.stringMatching(/idm-config repo\.ds UPDATE|repo\.ds UPDATE/);
+
+  it("is one CHANGE line in a file played through, and in one still being written", async () => {
+    h.write("done.jsonl", jsonl([error(ago(9), "x"), ...split(big(ago(8))), error(ago(7), "y")]));
+    const played = await h.plog(["watch", "--in", "done.jsonl", "-c", "am-core,idm-config"]);
+    expect(played.code, played.err).toBe(0);
+    expect(played.out.match(/CHANGE.*/g)).toEqual([changed]);
+
+    const path = h.write("live.jsonl", jsonl([error(ago(5), "x")]));
+    const note = (renewed: string) =>
+      h.write(
+        "live/dev-x.json",
+        JSON.stringify({
+          conn: "dev",
+          command: "tail",
+          sources: ["idm-config"],
+          filter: null,
+          file: path,
+          started: ago(10),
+          renewed,
+        }),
+      );
+    note(TEST_NOW);
+    const [first, second] = split(big(later(4)));
+    const io = clock((s) => {
+      // The halves arrive in two reads of the file.
+      if (s === 5) appendFileSync(path, jsonl([first]));
+      if (s === 10) appendFileSync(path, jsonl([second]));
+      if (s === 25) note(ago(60));
+    });
+    const argv = ["watch", "--in", "live.jsonl", "-c", "am-core,idm-config"];
+    const followed = await h.plog(argv, { io });
+    expect(followed.out.match(/CHANGE.*/g)).toEqual([changed]);
+  });
+
+  it("is a CHANGE line live too, when every event is asked for", async () => {
+    const [first, second] = split(big(later(4)));
+    const tenant = fakeTenant({ tail: [[first], [second]] });
+    const argv = ["watch", "dev", "-c", "idm-config", "--level", "all", "--duration", "1m"];
+    const r = await h.plog([...argv, "-o", "w"], { tenant, io: clock() });
+    expect(r.code, r.err).toBe(0);
+    expect(r.out.match(/CHANGE.*/g)).toEqual([changed]);
+    expect(read("w/events.jsonl").trim().split("\n")).toHaveLength(2);
+  });
+
+  it("is in incident's findings as the last change before the first failure", async () => {
+    const logins: FakeEvent[] = [];
+    for (let m = 235; m > 5; m -= 5) {
+      logins.push(treeLogin(ago(m), m <= 90 && m > 30 ? "FAILED" : "SUCCESSFUL"));
+    }
+    const small = idmConfig(ago(130), "endpoint/hello", { a: 1 }, { a: 2 });
+    const tenant = fakeTenant({ events: [...logins, small, ...split(big(ago(95)))] });
+    const r = await h.plog(["incident", "dev", "--since", "2h", "-o", "i"], { tenant });
+    expect(r.code, r.err).toBe(0);
+    expect(r.json.findings[1].finding).toMatch(/^The last change before .* 5m earlier.*repo\.ds/);
+    expect(r.json.joined).toBe(1);
   });
 });
 

@@ -12,5 +12,8 @@ All notable changes are listed here, one section per release. Versions follow [s
 - `watch`, `mark` and `incident` (M9): a line for each new error, change, restart or login failure, `--until` a condition is met, and following another run's file; names for moments that `--from` and `--to` take (`mark:<label>`); one report of an outage with what changed before it. `--backfill` on `tail` and `watch` adds the events tail didn't bring.
 - `skill install | uninstall | list | show` (M10): the agent skill for Claude Code and Codex, in the current folder or with `--global` in the home folder; `install` also updates; the `agents` help topic; `-v` warns about a skill of another version.
 - Short pauses instead of a full minute when the shared rate limit runs low; a `text_filter_json` warning when `/payload co` is used on JSON sources, where it never matches.
+- Large events the tenant stored in two entries are joined for `stats`, `patterns`, `trace`, `changes`, `watch` and `incident` (`joined` in the summary); the files keep both entries as sent.
+- Output files are readable by their owner only (`feed`'s keep the system's permissions, for shippers), and `plog-out/` ignores itself in git.
+- `changes` leaves out `HEAD` and `OPTIONS` requests; an error about a blocked network names the agent's sandbox as the likely reason.
 - Scaffold (M2): `plog --help`, every v0.1 command's help at three levels and as JSON, `plog help <topic>`, errors that teach. The commands themselves are not built yet.
 - Repository, design and decisions ([docs/progress.md](docs/progress.md)).
