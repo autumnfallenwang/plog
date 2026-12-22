@@ -12,6 +12,8 @@ SETUP
 LOGS
   search  fetch matching log events to a file and print a JSON summary
   tail    stream live log events to a file, de-duplicated
+  feed    a complete, resumable stream of the original events, for log engines
+  ship    print a tested shipper config for plog feed's files
 
 HELP
   help    explain a topic or a command
@@ -28,6 +30,7 @@ TOPICS (plog help <topic>)
   output       the JSON summary field by field, the files, masking
   exit-codes   what each exit code means and what to do
   rate-limits  the 60 requests a minute every reader shares; pacing; one tail
+  shipping     getting plog feed's events into Elasticsearch, Loki or another log engine
   config       plog's folder, profiles, secret variables, log key vs service account
   agents       how coding agents should use plog, and plog skill install [not written yet: M6]
 

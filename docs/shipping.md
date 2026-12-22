@@ -1,118 +1,54 @@
-# Shipping plog's logs to Elastic or Loki
+# Shipping PAIC logs to Elasticsearch, Loki or another engine
 
-**Updated:** 2026-12-21
+**Updated:** 2026-12-21 (M6: tested end to end)
 
-plog never runs a log backend ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)). To get PAIC logs into an Elastic or Loki you already run, use a standard route.
+plog never runs a log backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)). It gets the events out of PAIC; a standard shipper you already run carries them into the engine you already run.
 
-## Routes, best first
+## Routes
 
-| Route | Elastic | Loki | Needs |
+| Route | Elasticsearch | Loki | Needs |
 |---|---|---|---|
-| 1. A vendor integration that polls PAIC itself | Elastic's **ForgeRock Identity Platform** integration (GA): Elastic Agent polls `/monitoring/logs` with the log key into `forgerock.*` data streams ([Elastic](https://www.elastic.co/docs/reference/integrations/forgerock)) | none found | a log key; it counts against the same 60 requests a minute |
-| 2. PAIC pushes logs (OTLP) | PAIC log streaming → OpenTelemetry Collector → Elastic | PAIC → OTel Collector or Grafana Alloy → Loki's native `/otlp` ([Loki OTLP](https://grafana.com/docs/loki/latest/send-data/otel/)) | a tenant config change (`/environment/telemetry`, one per environment) and a collector the tenant can reach over HTTPS |
-| 3. `plog tail` → JSONL file → a standard shipper | Elastic Agent / Filebeat (`filestream`) or OTel Collector (`filelog`) | Grafana Alloy (`loki.source.file`) or OTel Collector | nothing on the tenant; works on a laptop and for short live sessions |
+| **plog feed → files → a standard shipper** (tested) | Filebeat, or the OpenTelemetry Collector | Grafana Alloy, or the OpenTelemetry Collector over OTLP | a log key and somewhere for plog and the shipper to run; nothing on the tenant |
+| A vendor integration that polls PAIC itself | Elastic's **ForgeRock Identity Platform** integration: Elastic Agent polls `/monitoring/logs` with the log key ([Elastic](https://www.elastic.co/docs/reference/integrations/forgerock)) | none found | a log key; it spends the same shared 60 requests a minute |
+| PAIC pushes logs (OTLP) | log streaming → OpenTelemetry Collector → Elasticsearch | → OTel Collector or Alloy → Loki's `/otlp` | a tenant config change (`/environment/telemetry`, one per environment) and a collector the tenant can reach |
 
-Not current any more: Promtail (end of life 2026-03-02, replaced by Grafana Alloy: [Grafana](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)) and the OTel Collector's old `lokiexporter` (removed; native OTLP is the supported path: [Grafana](https://grafana.com/docs/loki/latest/send-data/otel/native_otlp_vs_loki_exporter/)).
+**Why `feed` and not `tail`:** tail's endpoint skips events the tenant stores late (0.5–2% of a busy 30 s, [research](research/tail-late-events.md)); feed searches a couple of minutes behind live, overlaps its windows and resumes from a state file, so it misses nothing and repeats nothing ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)). Side by side into the same Elasticsearch, over 64 s of a busy sandbox: pctl's ELK streamer missed 446 of the 16,894 events the tenant stored (2.64%) and stored 100 twice; `plog feed` with Filebeat missed none and stored none twice. The price is delay: pctl's events were searchable about 25 s after they happened, the feed's after 2 to 4 minutes.
 
-## Field mapping
+## The configs: `plog ship`
 
-Map once, the same way in every shipper: `@timestamp` from `timestamp`, `service` = am or idm, `log.level`, `event.dataset` = the log source, `trace.id` = `transactionId`. For Loki, keep labels to a few values (environment, source, level) and put the transaction id in structured metadata.
-
-## Example configs (route 3)
-
-Sketches, **not tested** (no shipper installed here). They assume plog writes one PAIC event per line as `{"timestamp", "type", "source", "payload"}`, already deduplicated. Replace the `<…>` placeholders.
-
-**Filebeat → Elastic** (filestream handles file rotation; the fingerprint makes re-sent events the same document, so the data stream drops them as conflicts instead of duplicating):
-```yaml
-filebeat.inputs:
-  - type: filestream
-    id: plog-dev-live
-    paths: ["/path/to/plog-out/dev-live*.jsonl"]
-    parsers:
-      - ndjson: {target: "paic", add_error_key: true}
-    processors:
-      - timestamp:
-          field: paic.timestamp
-          layouts: ["2006-01-02T15:04:05.999999999Z"]
-      - fingerprint:
-          fields: ["paic.timestamp", "paic.source", "paic.payload"]
-          target_field: "@metadata._id"
-setup.template.enabled: false          # use Elasticsearch's built-in logs-*-* data stream template
-output.elasticsearch:
-  hosts: ["https://<your-es>:9200"]
-  api_key: "${ES_API_KEY}"
-  index: "logs-paic.dev-default"
+```
+plog feed prod -c am-everything,environment-access -o /var/lib/plog/prod      # the events
+plog ship es-template > logs-paic.json                                        # Elasticsearch, once
+plog ship filebeat --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --es https://es:9200
+plog ship alloy    --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --loki http://loki:3100
+plog ship otel     --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --to es,loki
 ```
 
-**Grafana Alloy → Loki** (few labels; the transaction id goes into structured metadata, not a label):
-```alloy
-local.file_match "plog" {
-  path_targets = [{"__path__" = "/path/to/plog-out/dev-live*.jsonl", "env" = "dev"}]
-}
+The printed configs are the ones tested below, with your path, environment and URLs filled in.
 
-loki.source.file "plog" {
-  targets    = local.file_match.plog.targets
-  forward_to = [loki.process.plog.receiver]
-}
+## Tested (M6, 2026-12-21)
 
-loki.process "plog" {
-  stage.json {
-    expressions = {ts = "timestamp", source = "source", level = "payload.level", txid = "payload.transactionId"}
-  }
-  stage.timestamp {
-    source = "ts"
-    format = "RFC3339Nano"
-  }
-  stage.labels {
-    values = {source = "", level = ""}
-  }
-  stage.structured_metadata {
-    values = {txid = ""}
-  }
-  forward_to = [loki.write.default.receiver]
-}
+Real sandbox events from `plog feed` (8,793: 8,308 of `idm-core`'s text lines and 485 JSON events from `am-access`, `am-authentication` and `environment-access`, after a stop and restart), shipped with the configs `plog ship` prints, into an Elasticsearch started in Docker for the test and an existing Loki. The test data was deleted afterwards.
 
-loki.write "default" {
-  endpoint {
-    url = "http://<your-loki>:3100/loki/api/v1/push"
-  }
-}
-```
+| Shipper | Engine | Events arrived | Checked |
+|---|---|---|---|
+| Filebeat 8.11 | Elasticsearch 8.11 | 8,793 of 8,793 | shipped twice from scratch: still 8,793; a field query (`eventName`) and a full-text query (`SEVERE` in idm-core's lines) match the files exactly; every JSON event keeps its transaction id |
+| Filebeat 8.11, reading while the feed wrote | Elasticsearch 8.11 | 60,023 of 60,023 | the feed wrote and rotated 58 files; Filebeat was killed after 8,353 events and started again: none missing, none stored twice |
+| Filebeat 9.0 | Elasticsearch 8.11 | 10 of 10 (made-up events) | files under 1,024 bytes are read at once, and a restart repeats nothing |
+| Grafana Alloy 1.5 | Loki 3.3 | 8,787–8,791 of 8,793 | the missing few were the oldest of a 1-hour backfill (see Loki below); levels and the transaction id are queryable |
+| OpenTelemetry Collector 0.115 | Elasticsearch 8.11 and Loki 3.3 (OTLP) | 8,793 and 8,785–8,793 | the body is the event's original line; the transaction id is an attribute (`trace_id` in Loki's structured metadata) |
 
-**OpenTelemetry Collector (contrib) → Loki and/or Elastic** (one shipper for both; `file_storage` keeps read offsets so a restart doesn't re-send the file):
-```yaml
-extensions:
-  file_storage: {directory: /var/lib/otelcol/storage}
-receivers:
-  filelog:
-    include: [/path/to/plog-out/dev-live*.jsonl]
-    start_at: beginning
-    storage: file_storage
-    operators:
-      - type: json_parser
-        timestamp:
-          parse_from: attributes.timestamp
-          layout_type: gotime
-          layout: "2006-01-02T15:04:05.999999999Z07:00"
-processors:
-  resource:
-    attributes:
-      - {key: service.namespace, value: paic, action: upsert}
-      - {key: deployment.environment, value: dev, action: upsert}
-  batch: {}
-exporters:
-  otlphttp/loki:
-    endpoint: http://<your-loki>:3100/otlp   # Loki needs allow_structured_metadata: true
-  elasticsearch:
-    endpoints: ["https://<your-es>:9200"]
-    logs_index: logs-paic.dev-default
-service:
-  extensions: [file_storage]
-  pipelines:
-    logs:
-      receivers: [filelog]
-      processors: [resource, batch]
-      exporters: [otlphttp/loki, elasticsearch]   # keep one or both
-```
+## What each engine needs
 
-Before publishing these with a release: run each once against a test Elastic/Loki (a short `plog tail` file is enough) and check timestamps, dedupe on a re-sent file, and that `payload` text and JSON events both arrive.
+**Elasticsearch**
+- Install the index template first (`plog ship es-template`). Without it, Elasticsearch's built-in `logs` template stores strings as keywords that ignore anything over 1,024 characters: idm-core's lines (up to 3.5 KB) were stored but couldn't be searched. The template makes `paic.text` full-text (`match_only_text`), payload strings exact-match keywords (and `payload.message` full-text), and keeps the event's nanosecond time (`paic.timestamp`, `date_nanos`). It is self-contained, because the built-in component templates are named differently from one version to the next.
+- A field can't be an object for JSON events and a string for idm-core's text lines, so the Filebeat config moves text payloads to `paic.text` (pctl's streamer wrapped them in `{"message": …}` for the same reason).
+- Each event's id is a fingerprint of its own text: an event shipped twice is stored once.
+- Filebeat 9 recognises a file by its first 1,024 bytes and, without a warning, doesn't read a smaller one, so a quiet source's events would wait. The printed config identifies files by path instead, which is safe here: `plog feed` never renames a file or reuses a name.
+
+**Loki**
+- Keep the labels few: `job`, `env` and `source`; the transaction id and the level go in structured metadata (`allow_structured_metadata`, on by default with schema v13). The level comes from `payload.level`, from environment-access's `payload.severity`, or from the start of an idm-core line.
+- Loki keeps no id, so an event shipped twice is stored twice: keep the shipper's read positions on lasting disk (Alloy's `--storage.path`; the Collector's `file_storage` extension).
+- Loki refuses an entry more than about an hour older than the newest it already has for the same stream (half of `max_chunk_age`, 2 h by default), and anything older than `reject_old_samples_max_age` (often a week). In the test, the oldest events of a 1-hour backfill shipped alongside newer ones were refused. Ship a long backfill on its own, before live events.
+
+**Anything else** that reads JSON lines (Vector, Fluent Bit, Splunk's universal forwarder, Datadog's agent): one event per line, exactly as PAIC returned it (`payload`, `source`, `timestamp`, `type`). Use `timestamp` (RFC 3339, nanoseconds) for time, `source` as the stream, `payload.transactionId` as the trace id, `payload.level` or `payload.severity` or the start of a text line for the level, and keep text payloads (`type: text/plain`) apart from JSON ones.

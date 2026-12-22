@@ -70,6 +70,10 @@ export interface TenantOptions {
   remaining?: number;
   /** Answer /monitoring/logs with this exact body (for byte-for-byte checks). */
   logsBody?: string;
+  /** The tenant's clock in ms (default: the tests' clock, standing still). */
+  clock?: () => number;
+  /** How long after its timestamp an event becomes searchable (ms); default at once. */
+  storedAfter?: (e: FakeEvent) => number;
   /**
    * Put the last granted scope first, as the live tenant did: asked for
    * "fr:am:* fr:idm:* fr:idc:esv:read", it answered "fr:idc:esv:read fr:am:* fr:idm:*".
@@ -243,9 +247,11 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
           status: 200,
           headers: { "content-type": "application/json", ...rl },
         });
+      const clockNow = options.clock?.() ?? now * 1000;
       const matching = stored.filter((e) => {
         const t = Date.parse(e.timestamp);
-        return t >= begin && t < end && keep(e);
+        const visible = t + (options.storedAfter?.(e) ?? 0) <= clockNow;
+        return t >= begin && t < end && visible && keep(e);
       });
       const size = Math.min(Number(p.get("_pageSize") ?? 1000), options.pageSize ?? 1000);
       const cookie = p.get("_pagedResultsCookie");

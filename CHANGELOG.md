@@ -6,5 +6,6 @@ All notable changes are listed here, one section per release. Versions follow [s
 
 - `conn add | list | show | validate | delete` and `token get | decode | validate` (M3): profiles in `~/.plog/` (moved by `PLOG_HOME` or `--home`), secrets from `PLOG_<NAME>_…` variables, `--from-file` for pctl's connection files, each credential checked against the tenant, `token get --scopes`, and the `config` help topic.
 - `search` and `tail` (M4, M5): an explicit window with a zone, filters on the tenant (`-q`, `--txid`, one `--level` for every source), events written as the tenant sent them, page by page, a JSON summary with truncation and warnings, pacing within the shared rate limit, tail de-duplication and error survival, `--split-noise`, masked `--echo`; the `sources`, `filters`, `time`, `output` and `rate-limits` help topics.
+- `feed` and `ship` (M6): a complete, resumable stream of the original events for log engines, a lag behind live, with a state file, rotation and a request cap; tested shipper configs for Filebeat, Grafana Alloy and the OpenTelemetry Collector into Elasticsearch and Loki; the `shipping` help topic.
 - Scaffold (M2): `plog --help`, every v0.1 command's help at three levels and as JSON, `plog help <topic>`, errors that teach. The commands themselves are not built yet.
 - Repository, design and decisions ([docs/progress.md](docs/progress.md)).

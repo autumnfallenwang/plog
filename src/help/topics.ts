@@ -197,6 +197,30 @@ many are left (X-RateLimit-Remaining) and when the minute resets (X-RateLimit-Re
   - A search over a busy source can take many pages: idm-core can log thousands of lines a
     second. Filter on the tenant (--level, -q, --txid) and narrow the window first.`;
 
+const shipping = `plog runs no log engine. plog feed writes a complete stream of the original events to
+files; a standard shipper you run carries them into the engine you run. plog ship prints a config
+for each, tested end to end with real tenant events:
+
+  plog ship filebeat     Filebeat into Elasticsearch (with plog ship es-template, installed once)
+  plog ship alloy        Grafana Alloy into Loki
+  plog ship otel         the OpenTelemetry Collector into Elasticsearch, Loki (OTLP) or both
+
+What the configs do: take the time, source, level and transaction id from each event; keep
+idm-core's text lines apart from JSON payloads (an Elasticsearch field can't be both); in
+Elasticsearch, give each event an id from its own text, so an event shipped twice is stored once.
+
+  - Loki keeps no id: keep the shipper's read positions on lasting disk, or a restart ships
+    events twice.
+  - Loki refuses entries more than about an hour older than the newest of their stream, and
+    entries older than its reject_old_samples_max_age (often a week): ship a long backfill
+    before live events, not alongside them.
+  - feed, not tail: tail can miss events the tenant stores late; feed misses none.
+
+EXAMPLES
+  plog feed prod -c am-everything,environment-access -o /var/lib/plog/prod
+  plog ship alloy --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --loki http://loki:3100
+  plog ship es-template > logs-paic.json`;
+
 /** `plog help <topic>`. A topic is written in the milestone that builds what it describes. */
 export const topics: readonly TopicSpec[] = [
   {
@@ -224,6 +248,11 @@ export const topics: readonly TopicSpec[] = [
     name: "rate-limits",
     summary: "the 60 requests a minute every reader shares; pacing; one tail",
     body: rateLimits,
+  },
+  {
+    name: "shipping",
+    summary: "getting plog feed's events into Elasticsearch, Loki or another log engine",
+    body: shipping,
   },
   {
     name: "config",

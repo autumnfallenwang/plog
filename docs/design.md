@@ -55,7 +55,9 @@ plog
 ├── conn     add | list | show | validate | delete
 ├── token    get | decode | validate
 ├── search   fetch matching log events → file + JSON summary
-├── tail     live log stream → file
+├── tail     live log stream → file (best effort, for watching)
+├── feed     complete, resumable stream of the original events → files or stdout, for log engines (M6)
+├── ship     print tested shipper configs: filebeat | alloy | otel (M6)
 └── skill    install | show   (the bundled agent skill)
 ```
 
@@ -154,6 +156,24 @@ plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
 - stdout is one thing at a time, so it can be parsed or piped: the JSON summary when tail stops, or with `--echo` the events as they arrive (one per line, **masked by default**: JWTs, bearer and basic credentials, token, secret and password fields, `Authorization` and `Cookie` values, emails; `--no-mask` prints them as sent) and the summary on stderr. A progress line a minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`) goes to stderr. The file always holds events exactly as sent.
 - Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
 - Exit codes: 0 stopped by `--duration` or Ctrl-C; 1 other failure; 2 usage; 3 auth; 4 gave up after repeated API errors.
+
+### feed
+
+```
+plog feed <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
+          (-o <dir> | --stdout) [--from <ts>] [--lag 2m] [--overlap 30s] [--every 1m]
+          [--max-rate 20] [--rotate 100MB] [--duration <dur>] [-v]
+```
+
+A complete copy of the tenant's events for a log engine ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)); `tail` stays the live, best-effort view.
+- Every `--every` it searches `[cursor − overlap, now − lag]` with the tenant-side filters, writes each event not yet written (exactly as sent), and moves the cursor. The defaults come from the M6 live check: events were searchable within 45–60 s, so a 2-minute lag and a 30-second overlap leave a margin.
+- Output: files under `-o <dir>` (`feed-<UTC time>.jsonl`, a new one past `--rotate`), or the events on stdout with `--stdout`. A state file (`<dir>/feed-state.json`, or `--state <file>` with `--stdout`) holds the cursor, where the first run started (the overlap never reaches further back), the sources and filter it belongs to, and fingerprints of the events in the overlap; it is saved after each write, so a restart continues where it stopped without losing or repeating events. A state file for other sources or filters is refused. Without a state file the feed starts at now − lag, or at `--from` (within the 30-day retention).
+- At most `--max-rate` requests a minute (20 by default), on top of the pacing shared with search and tail. When the volume needs more, the feed falls behind and says by how much (a progress line a minute on stderr, `behind_max_seconds` in the summary); `--level` is the usual fix for busy sources such as `idm-core` (17,000–22,000 lines a minute on the tenants measured).
+- Errors are survived for 5 minutes, then exit 4 with the state saved. The summary is printed when it stops (`--duration`, Ctrl-C): to stdout, or to stderr with `--stdout`.
+
+### ship
+
+`plog ship filebeat|alloy|otel [--path <glob>] [--env <name>]` prints a shipper config for the feed's files, tested end to end in M6 ([shipping.md](shipping.md)): Filebeat into Elasticsearch, Grafana Alloy into Loki, the OpenTelemetry Collector into either. Each maps text payloads apart from JSON ones (an Elasticsearch field can't be both an object and a string) and gives each event a fingerprint id, so an event shipped twice is stored once.
 
 ### skill
 

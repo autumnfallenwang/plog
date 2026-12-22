@@ -1,13 +1,24 @@
 import type { CommandSpec, NodeSpec } from "../help/spec";
 import { connGroup } from "./conn";
+import { feed } from "./feed";
 import { help } from "./help";
 import { search } from "./search";
+import { ship } from "./ship";
 import { skillGroup } from "./skill";
 import { tail } from "./tail";
 import { tokenGroup } from "./token";
 
 /** Every top-level command and group, in the order `plog --help` lists them. */
-export const tree: readonly NodeSpec[] = [connGroup, tokenGroup, skillGroup, search, tail, help];
+export const tree: readonly NodeSpec[] = [
+  connGroup,
+  tokenGroup,
+  skillGroup,
+  search,
+  tail,
+  feed,
+  ship,
+  help,
+];
 
 /** Every runnable command, groups flattened. */
 export function allCommands(nodes: readonly NodeSpec[] = tree): CommandSpec[] {

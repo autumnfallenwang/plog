@@ -1527,6 +1527,433 @@
       ]
     },
     {
+      "command": "plog feed",
+      "summary": "a complete, resumable stream of the original events, for log engines",
+      "description": "Searches the tenant a set lag behind live, again and again, and writes each event once, exactly as the tenant sent it: into rotating files a shipper reads (Filebeat, Grafana Alloy, the OpenTelemetry Collector), or on stdout. A state file lets it stop and start again without losing or repeating events. Unlike tail, it misses nothing the tenant stores; the price is a couple of minutes' delay.",
+      "status": "built",
+      "needs": "log API key",
+      "usage": "plog feed <conn> -c <source[,source]> [-q <filter>] [--level <name>] (-o <dir> | --stdout) [--from <ts>] [--lag <dur>] [--overlap <dur>] [--every <dur>] [--max-rate <n>] [--rotate <size>] [--duration <dur>]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key (see: plog conn list).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": null,
+          "required": true,
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "-q, --query <filter>",
+          "short": "-q",
+          "long": "--query",
+          "value": "filter",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters)."
+        },
+        {
+          "flags": "--level <name>",
+          "short": null,
+          "long": "--level",
+          "value": "name",
+          "type": "choice",
+          "choices": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "all"
+          ],
+          "default": "all",
+          "required": false,
+          "tenantSide": true,
+          "description": "Keep this level and the more severe ones: warn keeps warnings and errors."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-feed/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for the event files (feed-<UTC time>.jsonl) and the state file."
+        },
+        {
+          "flags": "--stdout",
+          "short": null,
+          "long": "--stdout",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Write the events on stdout instead of files, for a shipper reading a pipe. Give --state too."
+        },
+        {
+          "flags": "--state <file>",
+          "short": null,
+          "long": "--state",
+          "value": "file",
+          "type": "path",
+          "choices": null,
+          "default": "<out>/feed-state.json",
+          "required": false,
+          "tenantSide": false,
+          "description": "Where the feed keeps its place."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": "now minus the lag",
+          "required": false,
+          "tenantSide": false,
+          "description": "Start here (ISO 8601 with a zone) instead of now; only for a first run, within the 30-day retention."
+        },
+        {
+          "flags": "--lag <dur>",
+          "short": null,
+          "long": "--lag",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "2m",
+          "required": false,
+          "tenantSide": false,
+          "description": "How far behind live to stay, so late-stored events are in by then."
+        },
+        {
+          "flags": "--overlap <dur>",
+          "short": null,
+          "long": "--overlap",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "30s",
+          "required": false,
+          "tenantSide": false,
+          "description": "How much of the last window to read again, for stragglers; never from before the start."
+        },
+        {
+          "flags": "--every <dur>",
+          "short": null,
+          "long": "--every",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "1m",
+          "required": false,
+          "tenantSide": false,
+          "description": "How often to read."
+        },
+        {
+          "flags": "--max-rate <n>",
+          "short": null,
+          "long": "--max-rate",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": 20,
+          "required": false,
+          "tenantSide": false,
+          "description": "At most n requests a minute (the 60 are shared with every other reader of the environment)."
+        },
+        {
+          "flags": "--rotate <size>",
+          "short": null,
+          "long": "--rotate",
+          "value": "size",
+          "type": "string",
+          "choices": null,
+          "default": "100MB",
+          "required": false,
+          "tenantSide": false,
+          "description": "Start a new file past this size: 100MB, 1GB."
+        },
+        {
+          "flags": "--duration <dur>",
+          "short": null,
+          "long": "--duration",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "until Ctrl-C",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after this long, once the read in progress is done (a busy source can take a minute or two more)."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Feed AM and environment changes into files a shipper reads (run it as a service)",
+          "cmd": "plog feed prod -c am-everything,environment-access -o /var/lib/plog/prod"
+        },
+        {
+          "comment": "A busy source: keep warnings and errors (idm-core logs thousands of lines a minute)",
+          "cmd": "plog feed prod -c idm-core --level warn -o /var/lib/plog/prod-idm"
+        },
+        {
+          "comment": "Backfill the last day first, then keep going",
+          "cmd": "plog feed dev -c am-everything --from 2026-12-20T00:00:00Z -o ./feed"
+        },
+        {
+          "comment": "Events on stdout for a shipper reading a pipe",
+          "cmd": "plog feed dev -c am-access --stdout --state ./am-access.state.json"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary when it stops (with --stdout, the events instead, and the summary goes to stderr); a progress line a minute goes to stderr",
+        "files": "<out>/feed-<UTC time>.jsonl, one event per line exactly as the tenant sent it, a new file past --rotate; <out>/feed-state.json",
+        "fields": [
+          {
+            "name": "command, conn, sources",
+            "description": "what was run"
+          },
+          {
+            "name": "filters",
+            "description": "{query, level}: what the tenant was asked for"
+          },
+          {
+            "name": "from, to",
+            "description": "the span written, UTC: where it started and the cursor it stopped at"
+          },
+          {
+            "name": "events",
+            "description": "events written"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events read again in the overlap and not written twice"
+          },
+          {
+            "name": "pages, requests",
+            "description": "pages read and HTTP requests made"
+          },
+          {
+            "name": "rate_limit_waits, cap_waits",
+            "description": "pauses for the shared rate limit, and for --max-rate"
+          },
+          {
+            "name": "behind_max_seconds",
+            "description": "the furthest the cursor fell behind now − lag (volume or --max-rate)"
+          },
+          {
+            "name": "errors",
+            "description": "API and network errors survived"
+          },
+          {
+            "name": "stopped_by",
+            "description": "duration, interrupt (Ctrl-C) or errors"
+          },
+          {
+            "name": "files, state",
+            "description": "the event files written, and the state file"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "stopped by --duration or Ctrl-C"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example a file can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, a state file for other sources or filters"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "gave up after 5 minutes of API errors (the state is saved: run it again)"
+        }
+      ],
+      "notes": [
+        "feed is complete but a couple of minutes behind; tail is live but can miss events the tenant stores late. For a log engine, use feed.",
+        "Each run continues from the state file; to start over, delete it or use another folder. A state file for other sources or filters is refused.",
+        "It spends at most --max-rate requests a minute. A busy source needs more (idm-core: thousands of lines a minute, a request per 1,000): the feed then falls behind and says by how much. Narrow it with --level or -q.",
+        "The files hold the original events; a shipper adds the fields an engine wants (see: plog ship)."
+      ],
+      "seeAlso": [
+        "plog ship",
+        "plog tail",
+        "plog search",
+        "plog help rate-limits"
+      ]
+    },
+    {
+      "command": "plog ship",
+      "summary": "print a tested shipper config for plog feed's files",
+      "description": "Prints a config for a standard shipper that carries plog feed's files into a log engine: Filebeat into Elasticsearch, Grafana Alloy into Loki, the OpenTelemetry Collector into either, and the Elasticsearch index template Filebeat's data needs. Each was tested end to end with real tenant events. plog runs none of them; adjust the printed config to your setup.",
+      "status": "built",
+      "needs": "nothing (prints text and sends no request)",
+      "usage": "plog ship <filebeat|alloy|otel|es-template> [--path <glob>] [--env <name>] [--es <url>] [--loki <url>] [--to <engines>]",
+      "arguments": [
+        {
+          "name": "shipper",
+          "description": "filebeat (into Elasticsearch), alloy (into Loki), otel (into either), or es-template (the index template, installed once before Filebeat ships).",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--path <glob>",
+          "short": null,
+          "long": "--path",
+          "value": "glob",
+          "type": "string",
+          "choices": null,
+          "default": "./plog-out/*-feed/feed-*.jsonl",
+          "required": false,
+          "tenantSide": false,
+          "description": "The feed files the shipper reads."
+        },
+        {
+          "flags": "--env <name>",
+          "short": null,
+          "long": "--env",
+          "value": "name",
+          "type": "string",
+          "choices": null,
+          "default": "default",
+          "required": false,
+          "tenantSide": false,
+          "description": "An environment name: part of the index name (logs-paic-<env>), a label in Loki, a resource attribute for otel."
+        },
+        {
+          "flags": "--es <url>",
+          "short": null,
+          "long": "--es",
+          "value": "url",
+          "type": "string",
+          "choices": null,
+          "default": "http://localhost:9200",
+          "required": false,
+          "tenantSide": false,
+          "description": "Elasticsearch's URL."
+        },
+        {
+          "flags": "--loki <url>",
+          "short": null,
+          "long": "--loki",
+          "value": "url",
+          "type": "string",
+          "choices": null,
+          "default": "http://localhost:3100",
+          "required": false,
+          "tenantSide": false,
+          "description": "Loki's URL."
+        },
+        {
+          "flags": "--to <engines>",
+          "short": null,
+          "long": "--to",
+          "value": "engines",
+          "type": "list",
+          "choices": null,
+          "default": "es,loki",
+          "required": false,
+          "tenantSide": false,
+          "description": "For otel: es, loki, or es,loki."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Loki: a Grafana Alloy config for a production feed's folder",
+          "cmd": "plog ship alloy --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --loki http://loki:3100"
+        },
+        {
+          "comment": "Elasticsearch: install the index template once, then run Filebeat with the config",
+          "cmd": "plog ship es-template > logs-paic.json && plog ship filebeat --env prod --es https://es.example.com:9200 > filebeat.yml"
+        },
+        {
+          "comment": "The OpenTelemetry Collector into Loki only",
+          "cmd": "plog ship otel --to loki --env dev"
+        }
+      ],
+      "output": {
+        "stdout": "the config, ready to save to a file and adjust"
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "printed"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: an unknown shipper, or an --env that can't name an index"
+        }
+      ],
+      "notes": [
+        "Elasticsearch: install es-template first; each event gets an id from its own text, so an event shipped twice is stored once, and idm-core's text lines are searchable in full.",
+        "Loki keeps no id: keep the shipper's read positions (Alloy's --storage.path) on lasting disk, or a restart ships events twice. It also refuses entries more than about an hour older than the newest of their stream: ship a long backfill before live events, not alongside them.",
+        "The files keep the original events; these configs add the fields an engine needs (time, level, source, transaction id)."
+      ],
+      "seeAlso": [
+        "plog feed",
+        "plog help shipping"
+      ]
+    },
+    {
       "command": "plog help",
       "summary": "explain a topic or a command",
       "description": null,
@@ -1536,7 +1963,7 @@
       "arguments": [
         {
           "name": "topic",
-          "description": "A topic (sources, filters, time, output, exit-codes, rate-limits, config, agents) or a command (search, conn add, …). Without one: every command and topic.",
+          "description": "A topic (sources, filters, time, output, exit-codes, rate-limits, shipping, config, agents) or a command (search, conn add, …). Without one: every command and topic.",
           "required": false,
           "variadic": true
         }
@@ -1756,6 +2183,11 @@
     {
       "name": "rate-limits",
       "summary": "the 60 requests a minute every reader shares; pacing; one tail",
+      "status": "written"
+    },
+    {
+      "name": "shipping",
+      "summary": "getting plog feed's events into Elasticsearch, Loki or another log engine",
       "status": "written"
     },
     {

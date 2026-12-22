@@ -42,8 +42,8 @@ The full behaviour is in [design.md](design.md).
 | Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
 | Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before M8 |
-| Q11 | How far behind live must the feed stay to be complete? Measured once (dev tenant, am-core): 0.5% of events not yet searchable at once, none after 60 s. Measure on busy sources and other tenants | M6 live check |
-| Q12 | The feed's name and shape (a new command or a `tail` mode), how it resumes after a restart, and how it rotates its files | M6 |
+| Q11 | How far behind live must the feed stay to be complete? **Answered in M6:** everything searchable within 45 s on a busy sandbox source and 60 s on a dev tenant; default lag 2 minutes, overlap 30 s ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
+| Q12 | The feed's name and shape. **Decided in M6:** a new command, `plog feed`, search-based, with a state file to resume and size-based rotation ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? One sandbox login found its id in 9 events across am-access, am-authentication, am-core and am-activity, and none in IDM | M8 live check |
 | Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads (log API, promotion, custom-domain and ESV views) | M8 live check |
 | Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
@@ -85,7 +85,7 @@ Built from pctl's search ([what was kept and fixed](research/pctl-log-code.md)),
 
 Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in M7) and `--echo`, masked by default.
 
-### M6: the feed for log engines ⬜
+### M6: the feed for log engines ✅
 
 A complete, resumable stream of the original events, for any standard shipper into any log engine. Start from pctl's ELK streamer (`services/elk/`) for what an engine needed from it; plog drops its Docker and index management ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
 
@@ -93,6 +93,8 @@ A complete, resumable stream of the original events, for any standard shipper in
 - **Build** (shape settled in Q12): search behind live by a set lag, overlapping windows, de-duplication, a state file so a restart neither loses nor repeats events, file rotation, and the events on stdout for shippers that read a pipe; the same filters as search. `plog ship filebeat|alloy|otel` prints tested configs; a `shipping` help topic.
 - **Test targets, only for tests:** an Elasticsearch started in Docker (fed by Filebeat and by the OpenTelemetry Collector) and an existing Loki (fed by Grafana Alloy and by OTLP). Check that events arrive once, with timestamps, levels, sources and transaction ids mapped as [shipping.md](shipping.md) says, and survive a feed restart. shipping.md's sketches become tested configs.
 - **Compared** with pctl's ELK streamer on the same window: completeness and duplicates. Tests against the fake tenant: lag, overlap, resume, rotation, rate-limit pacing.
+
+Done ([progress](progress.md#2026-12-21), [ADR 0021](adr/0021-feed-complete-lagged-resumable.md)): `plog feed` and `plog ship`, the `shipping` help topic, [shipping.md](shipping.md) rewritten from the end-to-end tests. Tested locally (no CI run) and live.
 
 ### M7: stats and patterns ⬜
 

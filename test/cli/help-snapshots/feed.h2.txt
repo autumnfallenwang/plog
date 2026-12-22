@@ -1,0 +1,92 @@
+plog feed: a complete, resumable stream of the original events, for log engines
+Needs: log API key
+
+USAGE
+  plog feed <conn> -c <source[,source]> [-q <filter>] [--level <name>] (-o <dir> | --stdout) [--from
+    <ts>] [--lag <dur>] [--overlap <dur>] [--every <dur>] [--max-rate <n>] [--rotate <size>]
+    [--duration <dur>]
+
+DESCRIPTION
+  Searches the tenant a set lag behind live, again and again, and writes each event once, exactly as
+  the tenant sent it: into rotating files a shipper reads (Filebeat, Grafana Alloy, the
+  OpenTelemetry Collector), or on stdout. A state file lets it stop and start again without losing
+  or repeating events. Unlike tail, it misses nothing the tenant stores; the price is a couple of
+  minutes' delay.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key (see: plog conn list). [required]
+
+OPTIONS
+  -c, --source <list>   Log sources, comma-separated (see: plog help sources). Checked against the
+                        tenant's own list. [required]
+  -q, --query <filter>  A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
+                        help filters). [filtered on the tenant]
+      --level <name>    Keep this level and the more severe ones: warn keeps warnings and errors.
+                        Values: error | warn | info | debug | all. [default: all] [filtered on the
+                        tenant]
+  -o, --out <dir>       Folder for the event files (feed-<UTC time>.jsonl) and the state file.
+                        [default: ./plog-out/<conn>-feed/]
+      --stdout          Write the events on stdout instead of files, for a shipper reading a pipe.
+                        Give --state too.
+      --state <file>    Where the feed keeps its place. [default: <out>/feed-state.json]
+      --from <ts>       Start here (ISO 8601 with a zone) instead of now; only for a first run,
+                        within the 30-day retention. [default: now minus the lag]
+      --lag <dur>       How far behind live to stay, so late-stored events are in by then. [default:
+                        2m]
+      --overlap <dur>   How much of the last window to read again, for stragglers; never from before
+                        the start. [default: 30s]
+      --every <dur>     How often to read. [default: 1m]
+      --max-rate <n>    At most n requests a minute (the 60 are shared with every other reader of
+                        the environment). [default: 20]
+      --rotate <size>   Start a new file past this size: 100MB, 1GB. [default: 100MB]
+      --duration <dur>  Stop after this long, once the read in progress is done (a busy source can
+                        take a minute or two more). [default: until Ctrl-C]
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # Feed AM and environment changes into files a shipper reads (run it as a service)
+  plog feed prod -c am-everything,environment-access -o /var/lib/plog/prod
+  # A busy source: keep warnings and errors (idm-core logs thousands of lines a minute)
+  plog feed prod -c idm-core --level warn -o /var/lib/plog/prod-idm
+  # Backfill the last day first, then keep going
+  plog feed dev -c am-everything --from 2026-12-20T00:00:00Z -o ./feed
+
+OUTPUT
+  stdout:  one JSON summary when it stops (with --stdout, the events instead, and the summary goes
+           to stderr); a progress line a minute goes to stderr
+  files:   <out>/feed-<UTC time>.jsonl, one event per line exactly as the tenant sent it, a new file
+           past --rotate; <out>/feed-state.json
+
+EXIT CODES
+  0  stopped by --duration or Ctrl-C
+  1  other failure, for example a file can't be written
+  2  usage: bad options, unknown profile or source, a state file for other sources or filters
+  3  the tenant refused the log key
+  4  gave up after 5 minutes of API errors (the state is saved: run it again)
+
+NOTES
+  - feed is complete but a couple of minutes behind; tail is live but can miss events the tenant
+    stores late. For a log engine, use feed.
+  - Each run continues from the state file; to start over, delete it or use another folder. A state
+    file for other sources or filters is refused.
+  - It spends at most --max-rate requests a minute. A busy source needs more (idm-core: thousands of
+    lines a minute, a request per 1,000): the feed then falls behind and says by how much. Narrow
+    it with --level or -q.
+  - The files hold the original events; a shipper adds the fields an engine wants (see: plog ship).
+
+SEE ALSO
+  plog ship, plog tail, plog search, plog help rate-limits
+
+More: plog feed -hhh (environment variables, every output field), --help --json

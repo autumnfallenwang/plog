@@ -1,0 +1,68 @@
+plog ship: print a tested shipper config for plog feed's files
+Needs: nothing (prints text and sends no request)
+
+USAGE
+  plog ship <filebeat|alloy|otel|es-template> [--path <glob>] [--env <name>] [--es <url>] [--loki
+    <url>] [--to <engines>]
+
+DESCRIPTION
+  Prints a config for a standard shipper that carries plog feed's files into a log engine: Filebeat
+  into Elasticsearch, Grafana Alloy into Loki, the OpenTelemetry Collector into either, and the
+  Elasticsearch index template Filebeat's data needs. Each was tested end to end with real tenant
+  events. plog runs none of them; adjust the printed config to your setup.
+
+ARGUMENTS
+  <shipper>  filebeat (into Elasticsearch), alloy (into Loki), otel (into either), or es-template
+             (the index template, installed once before Filebeat ships). [required]
+
+OPTIONS
+      --path <glob>   The feed files the shipper reads. [default: ./plog-out/*-feed/feed-*.jsonl]
+      --env <name>    An environment name: part of the index name (logs-paic-<env>), a label in
+                      Loki, a resource attribute for otel. [default: default]
+      --es <url>      Elasticsearch's URL. [default: http://localhost:9200]
+      --loki <url>    Loki's URL. [default: http://localhost:3100]
+      --to <engines>  For otel: es, loki, or es,loki. [default: es,loki]
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+ENVIRONMENT
+  PLOG_HOME  plog's folder (default ~/.plog). Overridden by --home.
+
+EXAMPLES
+  # Loki: a Grafana Alloy config for a production feed's folder
+  plog ship alloy --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --loki http://loki:3100
+  # Elasticsearch: install the index template once, then run Filebeat with the config
+  plog ship es-template > logs-paic.json && plog ship filebeat --env prod --es https://es.example.com:9200 > filebeat.yml
+  # The OpenTelemetry Collector into Loki only
+  plog ship otel --to loki --env dev
+
+OUTPUT
+  stdout:  the config, ready to save to a file and adjust
+
+EXIT CODES
+  0  printed
+  1  other failure
+  2  usage: an unknown shipper, or an --env that can't name an index
+
+NOTES
+  - Elasticsearch: install es-template first; each event gets an id from its own text, so an event
+    shipped twice is stored once, and idm-core's text lines are searchable in full.
+  - Loki keeps no id: keep the shipper's read positions (Alloy's --storage.path) on lasting disk, or
+    a restart ships events twice. It also refuses entries more than about an hour older than the
+    newest of their stream: ship a long backfill before live events, not alongside them.
+  - The files keep the original events; these configs add the fields an engine needs (time, level,
+    source, transaction id).
+
+SEE ALSO
+  plog feed, plog help shipping

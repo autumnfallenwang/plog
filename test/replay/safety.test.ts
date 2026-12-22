@@ -62,6 +62,21 @@ function scenario(keyFile: string): Array<[string[], boolean]> {
     [["token", "validate", token], false],
     [["search", "dev", "-c", "am-core", "--since", "1h"], false],
     [["tail", "dev", "-c", "am-core", "--duration", "6s"], false],
+    [
+      [
+        "feed",
+        "dev",
+        "-c",
+        "am-core",
+        "--stdout",
+        "--state",
+        "feed-state.json",
+        "--duration",
+        "2m",
+      ],
+      false,
+    ],
+    [["ship", "filebeat"], false],
     [["conn", "delete", "dev", "--force"], false],
   ];
 }
