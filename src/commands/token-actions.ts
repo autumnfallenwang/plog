@@ -75,7 +75,7 @@ async function readToken(io: Io, arg: string, command: string): Promise<DecodedJ
     throw new UsageError({
       message: `not a JWT: ${result.problem}.`,
       why: "A tenant can encrypt the access tokens it issues, plog token get's included: for those, plog token get -f json shows the scopes and expiry.",
-      tries: ["plog token get dev -f json"],
+      tries: ["plog token get <name> -f json"],
     });
   }
   if (!input.trim().includes(".")) {

@@ -59,6 +59,11 @@ export interface TenantOptions {
   extraScopes?: "refuse" | "drop";
   /** Leave `scope` out of the token answer. */
   omitScope?: boolean;
+  /**
+   * Put the last granted scope first, as the live tenant did: asked for
+   * "fr:am:* fr:idm:* fr:idc:esv:read", it answered "fr:idc:esv:read fr:am:* fr:idm:*".
+   */
+  reorderScope?: boolean;
   failures?: Failure[];
 }
 
@@ -183,6 +188,7 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
         });
       }
       const granted = asked.filter((s) => allowed.has(s));
+      if (options.reorderScope && granted.length > 1) granted.unshift(granted.pop() as string);
       const token = encryptedToken();
       issued.push(token);
       const body: Record<string, unknown> = {

@@ -76,6 +76,22 @@ describe("token get", () => {
     expect(tenant.requests[0]?.form?.scope).toBe("fr:am:* fr:idc:esv:read");
   });
 
+  it("compares granted scopes in any order (the live tenant reorders them)", async () => {
+    await addDev();
+    const tenant = fakeTenant({
+      allowedScopes: ["fr:am:*", "fr:idm:*", "fr:idc:esv:read"],
+      reorderScope: true,
+    });
+    const r = await h.plog(
+      ["token", "get", "dev", "-f", "json", "--scopes", "fr:am:* fr:idm:* fr:idc:esv:read"],
+      { tenant },
+    );
+    expect(r.code).toBe(0);
+    expect(r.json.scope).toBe("fr:idc:esv:read fr:am:* fr:idm:*");
+    expect(r.json.missing_scopes).toEqual([]);
+    expect(r.err).toBe("");
+  });
+
   it("exits 3 when the tenant refuses a scope, naming what was asked", async () => {
     await addDev();
     const r = await h.plog(["token", "get", "dev", "--scopes", "fr:am:* fr:idc:esv:read"]);
@@ -209,7 +225,7 @@ describe("token decode", () => {
       expect(r.code).toBe(2);
       expect(r.err).toMatch(/not a JWT: it's an encrypted token \(JWE, five parts\)/);
       expect(r.err).toMatch(
-        /plog token get's included[\s\S]*try: {2}plog token get dev -f json\n$/,
+        /plog token get's included[\s\S]*try: {2}plog token get <name> -f json\n$/,
       );
       expect(r.err).not.toContain(got.out.trim().slice(0, 40));
     }
@@ -226,7 +242,7 @@ describe("token decode", () => {
       "a.b",
       /this has 2[\s\S]*cut short[\s\S]*try: {2}plog token decode - < \.\/token\.txt/,
     ],
-    ["a JWE", "a.b.c.d.e", /encrypted token \(JWE[\s\S]*try: {2}plog token get dev -f json/],
+    ["a JWE", "a.b.c.d.e", /encrypted token \(JWE[\s\S]*try: {2}plog token get <name> -f json/],
     [
       "a header that isn't JSON",
       "bm90IGpzb24.e30.x",

@@ -70,6 +70,10 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | Noise list copied from another tool | plog's own list from observed noise, editable ([ADR 0008](adr/0008-filter-on-the-tenant.md), plan Q5) | v0.1 (M4) |
 | Case-insensitive `co` matched every logger name (a query pulled 430,000 events) | `plog help filters`; examples per source ([ADR 0014](adr/0014-help-system.md)) | v0.1 |
 | Token scopes hard-coded (no ESV access) | `token get --scopes`, `-f json` shows granted scopes ([ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)) | v0.1 (M3) |
+| `token get -f json` gives no expiry time and doesn't say which scopes were left out | `expires_at` and `missing_scopes` (compared in any order: the tenant reorders them), plus a warning on stderr | v0.1 (M3) |
+| `conn validate` checks only the service account, and checks nothing once a profile is marked validated | `conn validate` checks every credential, every time: the log key with the source list, the service account with a token | v0.1 (M3) |
+| `conn show -v` prints the first 100 characters of the private key | `conn show` says where each secret comes from and prints none of it; a test runs every command with `-v` and looks for secrets | v0.1 (M3) |
+| `token decode` and `validate` fail on the tenant's encrypted access tokens with "Invalid payload padding" (exit 1) | they name the encrypted token (JWE), exit 2, and point at `token get -f json` | v0.1 (M3) |
 | The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
 | Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |
 | Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
