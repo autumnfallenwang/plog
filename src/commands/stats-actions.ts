@@ -138,14 +138,14 @@ export async function runStats(ctx: RunContext): Promise<ExitCode> {
   writeJsonFile(statsFile, {
     group,
     by: durationText(size),
-    groups: ranked.map(([g, n]) => ({ value: g, count: n })),
+    groups: ranked.map(([g, n]) => ({ value: tidy(g), count: n })),
     buckets: buckets.map((b) => ({
       from: utc(new Date(b.at)),
       ...(b.partial ? { partial: true } : {}),
       total: b.total,
-      counts: Object.fromEntries(b.counts),
+      counts: row(b.counts),
     })),
-    anomalies,
+    anomalies: anomalies.map((a) => ({ ...a, message: tidy(a.message) })),
   });
 
   const last = buckets.slice(-MAX_BUCKETS);

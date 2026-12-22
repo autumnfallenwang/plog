@@ -353,3 +353,99 @@ export function scheduledTask(timestamp: string, status = "SUCCESSFUL"): FakeEve
 export function jsonl(events: readonly FakeEvent[]): string {
   return events.map((e) => `${JSON.stringify(e)}\n`).join("");
 }
+
+// ---- config changes (M8) ------------------------------------------------------------------------
+
+const ADMIN = "aaaaaaaa-1111-4222-8333-444444444444";
+
+/** An am-config event: names the changed fields, never their values. */
+export function amConfig(
+  timestamp: string,
+  service: string,
+  name: string,
+  changedFields: string[] | undefined,
+  o: { txid?: string; operation?: string; userId?: string; session?: string } = {},
+): FakeEvent {
+  const inner = service === "ScriptingService" ? "ou=scriptConfigurations," : "";
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-config",
+    payload: {
+      eventName: "AM-CONFIG-CHANGE",
+      level: "INFO",
+      objectId: `ou=${name},${inner}ou=default,ou=OrganizationConfig,ou=1.0,ou=${service},ou=services,o=alpha,ou=services,ou=am-config`,
+      operation: o.operation ?? "UPDATE",
+      realm: "/alpha",
+      ...(changedFields ? { changedFields } : {}),
+      userId: `id=${o.userId ?? ADMIN},ou=user,ou=am-config`,
+      trackingIds: [o.session ?? "session-1"],
+      timestamp,
+      transactionId: o.txid ?? `tx-${timestamp}`,
+    },
+  };
+}
+
+/** AM's note that an instance started. */
+export function amBoot(timestamp: string): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-config",
+    payload: {
+      eventName: "AM-BOOT-JSON-UPDATED",
+      objectId: "boot.json",
+      operation: "UPDATE",
+      timestamp,
+    },
+  };
+}
+
+/** An idm-config event: the object before and after. */
+export function idmConfig(
+  timestamp: string,
+  objectId: string,
+  before: unknown,
+  after: unknown,
+  operation = "UPDATE",
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "idm-config",
+    payload: {
+      eventName: "CONFIG",
+      level: "INFO",
+      objectId,
+      operation,
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
+      changedFields: [],
+      userId: ADMIN,
+      timestamp,
+      transactionId: `tx-${timestamp}`,
+    },
+  };
+}
+
+/** idm-core's line when an IDM instance is up. */
+export function idmReady(timestamp: string): FakeEvent {
+  return { timestamp, type: "text/plain", source: "idm-core", payload: "OpenIDM ready" };
+}
+
+/** am-activity's note of a new admin session: the person and the session's id. */
+export function sessionCreated(timestamp: string, userId: string, session: string): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-activity",
+    payload: {
+      eventName: "AM-SESSION-CREATED",
+      level: "INFO",
+      userId: `id=${userId},ou=user,ou=am-config`,
+      trackingIds: [session],
+      timestamp,
+      transactionId: "tx-session",
+    },
+  };
+}

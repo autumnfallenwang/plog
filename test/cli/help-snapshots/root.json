@@ -2200,7 +2200,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: groups, buckets, anomalies, next (a screen at most)",
-        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket",
+        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket, masked like stdout",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -2548,7 +2548,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: the top patterns, the new ones, next (a screen at most)",
-        "files": "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern",
+        "files": "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern, masked like stdout",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -2667,6 +2667,647 @@
         "plog search",
         "plog help filters",
         "plog help output"
+      ]
+    },
+    {
+      "command": "plog trace",
+      "summary": "follow one transaction across AM and IDM as a timeline",
+      "description": "Answers \"what happened to this request\": every event of a transaction, and of the requests that belong to the same journey, in one ordered timeline. Steps, results, requests and problems get their own lines; the debug lines between them are counted.",
+      "status": "built",
+      "needs": "log API key (nothing with --in)",
+      "usage": "plog trace (<conn> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>) [--exact] [--top <n>]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key; leave it out with --in.",
+          "required": false,
+          "variadic": false
+        },
+        {
+          "name": "txid",
+          "description": "Transaction id: the x-forgerock-transactionid header of a response, or a txid from patterns.",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--in <path>",
+          "short": null,
+          "long": "--in",
+          "value": "path",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Read a saved file (or a folder of .jsonl files) from search, tail or feed instead of a tenant; no request is made."
+        },
+        {
+          "flags": "--since <dur>",
+          "short": null,
+          "long": "--since",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "with --in, the whole file",
+          "required": "one of --since or --from with --to, unless --in",
+          "tenantSide": false,
+          "description": "Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d)."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --to, unless --since",
+          "tenantSide": false,
+          "description": "Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z."
+        },
+        {
+          "flags": "--to <ts>",
+          "short": null,
+          "long": "--to",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --from, unless --since",
+          "tenantSide": false,
+          "description": "Window end, the same format; at most a minute in the future."
+        },
+        {
+          "flags": "--exact",
+          "short": null,
+          "long": "--exact",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Only this id. By default plog searches for its root, which also finds what AM asked of IDM and the journey's other requests."
+        },
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": "every AM and IDM source",
+          "required": false,
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "--top <n>",
+          "short": null,
+          "long": "--top",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": 40,
+          "required": false,
+          "tenantSide": false,
+          "description": "Lines of the timeline to show; timeline.txt has every line."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-trace-<UTC time>/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for events.jsonl, idm-core.jsonl and timeline.txt."
+        },
+        {
+          "flags": "--max-events <n>",
+          "short": null,
+          "long": "--max-events",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": "no cap",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after n events; the summary then says \"truncated\"."
+        },
+        {
+          "flags": "--no-mask",
+          "short": null,
+          "long": "--no-mask",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+        },
+        {
+          "flags": "--strict",
+          "short": null,
+          "long": "--strict",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Exit 5 instead of 0 when the result is truncated."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "A failed login, from the id in its response header",
+          "cmd": "plog trace prod 11111111-2222-4333-8444-555555555555-request-3/0 --since 2h"
+        },
+        {
+          "comment": "A known time: narrower is faster",
+          "cmd": "plog trace prod 11111111-2222-4333-8444-555555555555 --from 2026-12-16T11:10:00Z --to 2026-12-16T11:20:00Z"
+        },
+        {
+          "comment": "From a file tail wrote, without asking the tenant",
+          "cmd": "plog trace --in live.jsonl 11111111-2222-4333-8444-555555555555"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: how each journey ended, problems, and the timeline",
+        "files": "<out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in); <out>/timeline.txt, a line for every event, masked like stdout",
+        "fields": [
+          {
+            "name": "command, conn or in, sources",
+            "description": "what was read"
+          },
+          {
+            "name": "window",
+            "description": "{from, to}, UTC; null for a whole file"
+          },
+          {
+            "name": "filters",
+            "description": "{query, txid, level}: query is the whole filter used"
+          },
+          {
+            "name": "events",
+            "description": "events read"
+          },
+          {
+            "name": "requests, rate_limit_waits",
+            "description": "what it cost (not with --in)"
+          },
+          {
+            "name": "truncated, reason",
+            "description": "true, and why, if the run stopped early"
+          },
+          {
+            "name": "covered",
+            "description": "{first, last}: timestamps of the first and last event read"
+          },
+          {
+            "name": "warnings",
+            "description": "as in search, and unreadable_lines (see: plog help output)"
+          },
+          {
+            "name": "root, ids",
+            "description": "the id searched for, and how many ids share it"
+          },
+          {
+            "name": "by_source",
+            "description": "events for each source"
+          },
+          {
+            "name": "milliseconds",
+            "description": "from the first event to the last"
+          },
+          {
+            "name": "journeys",
+            "description": "{at, journey, result, reason} of each journey that ended"
+          },
+          {
+            "name": "problems",
+            "description": "warnings and errors as patterns, as plog patterns has them"
+          },
+          {
+            "name": "timeline",
+            "description": "lines of time (UTC), source, what happened"
+          },
+          {
+            "name": "left_out",
+            "description": "how many telling lines didn't fit"
+          },
+          {
+            "name": "next",
+            "description": "commands worth running next, with the window filled in"
+          },
+          {
+            "name": "files",
+            "description": "{events, timeline}"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "done (also when 0 events or truncated)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the output can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile, no such file"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "API error after retries (events so far are in the file)"
+        },
+        {
+          "code": 5,
+          "meaning": "truncated (with --strict)",
+          "when": "truncated, with --strict"
+        }
+      ],
+      "notes": [
+        "The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same browser's next requests share.",
+        "idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their stack traces don't, so search idm-core around that time for more.",
+        "A narrow window is much faster: looking through a day of idm-core for an id can take the tenant a minute or more; -c without idm-core skips that.",
+        "Nothing found usually means the window: the id must be within it, events arrive 1–3 minutes late, and the tenant keeps 30 days."
+      ],
+      "seeAlso": [
+        "plog patterns",
+        "plog changes",
+        "plog search",
+        "plog help sources"
+      ]
+    },
+    {
+      "command": "plog changes",
+      "summary": "show who changed which config, ESVs and restarts in a window, with diffs",
+      "description": "Answers \"what changed before this broke\": journeys, scripts, connectors, mappings, endpoints and other config, ESV writes, promotions and restarts, in one list, oldest first. IDM changes come with a diff; AM's log names the changed fields only.",
+      "status": "built",
+      "needs": "log API key (nothing with --in); a service account for --resolve",
+      "usage": "plog changes (<conn> | --in <path>) (--since <dur> | --from <ts> --to <ts>) [--type <list>] [--object <text>] [--by <text>] [--resolve]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key; leave it out with --in.",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--in <path>",
+          "short": null,
+          "long": "--in",
+          "value": "path",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Read a saved file (or a folder of .jsonl files) from search, tail or feed instead of a tenant; no request is made."
+        },
+        {
+          "flags": "--since <dur>",
+          "short": null,
+          "long": "--since",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "with --in, the whole file",
+          "required": "one of --since or --from with --to, unless --in",
+          "tenantSide": false,
+          "description": "Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d)."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --to, unless --since",
+          "tenantSide": false,
+          "description": "Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z."
+        },
+        {
+          "flags": "--to <ts>",
+          "short": null,
+          "long": "--to",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --from, unless --since",
+          "tenantSide": false,
+          "description": "Window end, the same format; at most a minute in the future."
+        },
+        {
+          "flags": "--type <list>",
+          "short": null,
+          "long": "--type",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": "every kind",
+          "required": false,
+          "tenantSide": false,
+          "description": "Only these kinds, comma-separated: journey, script, node, saml, agent, connector, mapping, endpoint, emailTemplate, access, repo, esv-variable, esv-secret, restart, promotion, direct-config, log-key; other config goes by its own name."
+        },
+        {
+          "flags": "--object <text>",
+          "short": null,
+          "long": "--object",
+          "value": "text",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Only objects whose name contains this, in any case."
+        },
+        {
+          "flags": "--by <text>",
+          "short": null,
+          "long": "--by",
+          "value": "text",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Only changes by this person: their id, or part of it."
+        },
+        {
+          "flags": "--resolve",
+          "short": null,
+          "long": "--resolve",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Look up the names of scripts and of people in the tenant's realms with the profile's service account (GET requests only). Tenant admins keep their ids: the tenant doesn't let a service account read them."
+        },
+        {
+          "flags": "--no-restarts",
+          "short": null,
+          "long": "--no-restarts",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Don't ask idm-core when IDM came up: one request less for each day of the window."
+        },
+        {
+          "flags": "--top <n>",
+          "short": null,
+          "long": "--top",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": 20,
+          "required": false,
+          "tenantSide": false,
+          "description": "Changes to show, the latest ones; changes.json has all of them."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-changes-<UTC time>/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for events.jsonl, idm-ready.jsonl and changes.json."
+        },
+        {
+          "flags": "--max-events <n>",
+          "short": null,
+          "long": "--max-events",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": "no cap",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after n events; the summary then says \"truncated\"."
+        },
+        {
+          "flags": "--no-mask",
+          "short": null,
+          "long": "--no-mask",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+        },
+        {
+          "flags": "--strict",
+          "short": null,
+          "long": "--strict",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Exit 5 instead of 0 when the result is truncated."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_<NAME>_SA_JWK",
+          "description": "Service-account private key (JWK JSON) for profile <NAME>.",
+          "precedence": "Used instead of the key in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "What changed in the last day, and who did it?",
+          "cmd": "plog changes prod --since 24h"
+        },
+        {
+          "comment": "Everything before an outage",
+          "cmd": "plog changes dev --from 2026-12-15T00:00:00Z --to 2026-12-16T11:15:00Z"
+        },
+        {
+          "comment": "One connector's history (pctl: log changes --type connector --name MyConnector)",
+          "cmd": "plog changes dev --since 30d --type connector --object MyConnector"
+        },
+        {
+          "comment": "Script changes by name instead of id",
+          "cmd": "plog changes dev --since 7d --type script --resolve"
+        },
+        {
+          "comment": "Restarts and the ESV writes they applied",
+          "cmd": "plog changes staging --since 7d --type restart,esv-variable,esv-secret"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: counts by kind and person, the latest changes, restarts",
+        "files": "<out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in); <out>/changes.json, every change with its whole diff, masked like stdout",
+        "fields": [
+          {
+            "name": "command, conn or in, sources",
+            "description": "what was read"
+          },
+          {
+            "name": "window",
+            "description": "{from, to}, UTC; null for a whole file"
+          },
+          {
+            "name": "filters",
+            "description": "{query, txid, level}: query is the whole filter used"
+          },
+          {
+            "name": "events",
+            "description": "events read"
+          },
+          {
+            "name": "requests, rate_limit_waits",
+            "description": "what it cost (not with --in)"
+          },
+          {
+            "name": "truncated, reason",
+            "description": "true, and why, if the run stopped early"
+          },
+          {
+            "name": "covered",
+            "description": "{first, last}: timestamps of the first and last event read"
+          },
+          {
+            "name": "warnings",
+            "description": "as in search, and unreadable_lines (see: plog help output)"
+          },
+          {
+            "name": "changes, others",
+            "description": "changes that match, and those the options left out"
+          },
+          {
+            "name": "by_type, by_person",
+            "description": "how many of each, most first"
+          },
+          {
+            "name": "flags",
+            "description": "how many changes have each flag (see NOTES)"
+          },
+          {
+            "name": "unresolved",
+            "description": "with --resolve, {ids, why}: ids left without a name"
+          },
+          {
+            "name": "items",
+            "description": "{at, by, type, object, op, realm, fields, nodes, nodes_changed, diff, flags}; no_change ones and restarts aren't repeated here"
+          },
+          {
+            "name": "restarts",
+            "description": "{asked, by, idm_ready, am_started}: minutes after the request; asked is null for a start nobody requested"
+          },
+          {
+            "name": "next",
+            "description": "commands worth running next, with the window filled in"
+          },
+          {
+            "name": "files",
+            "description": "{events, changes}"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "done (also when 0 events or truncated)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the output can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile, no such file"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "API error after retries (events so far are in the file)"
+        },
+        {
+          "code": 5,
+          "meaning": "truncated (with --strict)",
+          "when": "truncated, with --strict"
+        }
+      ],
+      "notes": [
+        "no_change: saved without a difference. full_replace: at least half of the top-level keys, and 3 or more, are gone. duplicate_entry: a list now holds the same entry twice. failed: the environment API refused it.",
+        "A journey save writes every node; it is one change, with nodes_changed naming the nodes that differ.",
+        "AM saves journeys as its internal user, dsameuser. plog finds the admin by the session the save was made in (recorded_as in changes.json); only when the session's start can't be found does by stay dsameuser.",
+        "On staging and production, config arrives by promotion or a direct configuration session, so am-config and idm-config are mostly empty there: look at the promotion, direct-config and esv kinds.",
+        "Diffs never show secrets: secret-looking fields print as <masked>, encrypted ones as <encrypted> (IDM writes those anew on every save, so they can differ without a change).",
+        "A restart is POST /environment/startup. IDM is usually up 3–5 minutes later, AM after 4–13, once for each instance."
+      ],
+      "seeAlso": [
+        "plog stats",
+        "plog patterns",
+        "plog trace",
+        "plog search"
       ]
     },
     {

@@ -38,6 +38,22 @@ plog's `search` and `tail` start from pctl's log code (pctl 0.6.4, [github.com/a
 | levels and noise filtered after download | **fixed**: tenant-side levels; noise only with `--split-noise` | |
 | text payloads wrapped as `{"message": …}` for Elasticsearch | **dropped** | a shipper concern ([shipping.md](../shipping.md)) |
 
+## changes
+
+`plog changes` (M8) starts from `services/log/change_service.py`, `core/log/change_models.py` and `cli/log.py`, read on 2026-12-22.
+
+| pctl | plog | Why |
+|---|---|---|
+| object ids by kind: `endpoint/<name>`, `provisioner.openicf/<name>` (connector), `emailTemplate/<name>`, `mapping/<name>`, `access`, `repo.ds`; in am-config the LDAP names of scripts, journeys and SAML entities | **kept**, read the other way round: from the id to the kind | every change is named, also of kinds pctl doesn't know |
+| `--type` and `--name`, one object per run | **changed**: every kind at once; `--type` takes a list, `--object` part of a name | the question is usually "what changed" |
+| am-config and idm-config only | **changed**: also environment-access (ESVs, restarts, promotions, direct configuration) | on staging that is the only source with changes (*live*, 29 days) |
+| `content`: the whole object after the change, printed | **fixed**: a masked diff; the original stays in `events.jsonl` | *live*: 2.2 MB for 22 changes of one endpoint; connector content holds credentials |
+| `user_id` as recorded | **fixed**: the person behind `dsameuser`, by session | *live*: every journey save on the sandbox |
+| one entry per event | **changed**: one entry per save | *live*: 4,559 events were 526 changes |
+| a script's name turned into its id with the service account | **changed**: `--resolve` turns ids into names; without it, ids | works without a service account |
+| `--days` (default 1) overrides `--from/--to` | **fixed**: one window, required | *live*: 0 or 1 changes found instead of 85 |
+| `--format js` (scripts as arrays of lines) | **dropped** | the original is in the file |
+
 ## Noise: pctl, frodo then and now
 
 - pctl's list is frodo's default list, unchanged in frodo-lib since at least January 2023 (identical in 4.12.0 and main 5.0.0-82): 97 AM logger names, matched exactly on `payload.logger`.

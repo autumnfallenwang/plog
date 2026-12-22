@@ -1,4 +1,5 @@
 import type { CommandSpec, NodeSpec } from "../help/spec";
+import { changes } from "./changes";
 import { connGroup } from "./conn";
 import { feed } from "./feed";
 import { help } from "./help";
@@ -9,6 +10,7 @@ import { skillGroup } from "./skill";
 import { stats } from "./stats";
 import { tail } from "./tail";
 import { tokenGroup } from "./token";
+import { trace } from "./trace";
 
 /** Every top-level command and group, in the order `plog --help` lists them. */
 export const tree: readonly NodeSpec[] = [
@@ -21,6 +23,8 @@ export const tree: readonly NodeSpec[] = [
   ship,
   stats,
   patterns,
+  trace,
+  changes,
   help,
 ];
 

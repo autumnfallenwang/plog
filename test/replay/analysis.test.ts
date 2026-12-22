@@ -4,14 +4,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   ago,
   amAccess,
+  amBoot,
+  amConfig,
   amMessage,
   type FakeEvent,
+  idmConfig,
   idmCore,
+  idmReady,
   jsonl,
   moduleLogin,
   request,
   scheduledTask,
   series,
+  sessionCreated,
   treeLogin,
 } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
@@ -291,5 +296,184 @@ describe("plog patterns", () => {
     h.write("mixed.jsonl", `${jsonl(during)}oops\n`);
     const r = await h.plog(["patterns", "--in", "mixed.jsonl"]);
     expect(r.json.warnings).toMatchObject([{ code: "unreadable_lines", count: 1 }]);
+  });
+});
+
+describe("plog trace", () => {
+  const U = "11111111-2222-4333-8444-555555555555";
+  const events = byTime([
+    request(ago(20, 0), "POST", "/am/json/authenticate", "401", { txid: `${U}-request-3/0` }),
+    amMessage(ago(20, 1), "Node processing failed", { txid: `${U}-request-3/0` }),
+    treeLogin(ago(20, 2), "FAILED", "Login", `${U}-request-3/0/1`),
+    treeLogin(ago(15), "SUCCESSFUL", "Login", `${U}-request-9/0`),
+    treeLogin(ago(15), "SUCCESSFUL", "Other", "99999999-2222-4333-8444-555555555555"),
+    ...idmCore(ago(20, 3), "INFO", `sent mail, transaction ${U}-request-3/0/1`),
+  ]);
+
+  it("follows the root of the id across AM and IDM, and says how it ended", async () => {
+    const tenant = fakeTenant({ events });
+    const r = await h.plog(["trace", "dev", `${U}-request-3/0`, "--since", "1h", "-o", "t"], {
+      tenant,
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.json).toMatchObject({ root: U, ids: 3, events: 5 });
+    expect(r.json.by_source).toEqual({
+      "am-authentication": 2,
+      "idm-access": 1,
+      "am-core": 1,
+      "idm-core": 1,
+    });
+    expect(r.json.journeys.map((j: { result: string }) => j.result)).toEqual([
+      "FAILED",
+      "SUCCESSFUL",
+    ]);
+    expect(r.json.problems).toMatchObject([{ count: 1, template: "Node processing failed" }]);
+    expect(r.json.timeline.join("\n")).toContain("access POST /am/json/authenticate → 401");
+    expect(r.json.next[1]).toMatch(/^plog changes dev --from /);
+    expect(file("t/timeline.txt").trim().split("\n")).toHaveLength(5);
+    expect(file("t/idm-core.jsonl")).toContain("sent mail");
+  });
+
+  it("--exact keeps to one id, and a saved file needs no profile or window", async () => {
+    const exact = await h.plog(["trace", "dev", `${U}-request-3/0`, "--since", "1h", "--exact"], {
+      tenant: fakeTenant({ events }),
+    });
+    // The request, its am-core line, and the idm-core line that mentions the id.
+    expect(exact.json.events).toBe(3);
+    h.write("all.jsonl", jsonl(events));
+    const saved = await h.plog(["trace", "--in", "all.jsonl", `${U}-request-3/0`]);
+    expect(saved.code, saved.err).toBe(0);
+    expect(saved.json).toMatchObject({ in: "all.jsonl", events: 5, window: null });
+  });
+
+  it("refuses a missing or short id, and offers a wider window when nothing is found", async () => {
+    const none = await h.plog(["trace", "dev", "--since", "1h"]);
+    expect([none.code, none.err]).toEqual([2, expect.stringContaining("needs a transaction id")]);
+    const small = await h.plog(["trace", "dev", "abc", "--since", "1h"]);
+    expect([small.code, small.err]).toEqual([2, expect.stringContaining("too short")]);
+    const empty = await h.plog(["trace", "dev", "no-such-transaction", "--since", "1h"], {
+      tenant: fakeTenant({ events }),
+    });
+    expect(empty.json).toMatchObject({ events: 0, timeline: [], journeys: [] });
+    expect(empty.json.next).toEqual(["plog trace dev no-such-transaction --since 7d"]);
+  });
+});
+
+describe("plog changes", () => {
+  const events = byTime([
+    amConfig(ago(50), "authenticationTreesService", "Login", ["nodes"], { txid: "s1" }),
+    amConfig(ago(50), "PageNode", "n1", ["pageHeader"], { txid: "s1" }),
+    amConfig(ago(48), "ScriptingService", "55555555-2222-4333-8444-555555555555", ["script"]),
+    idmConfig(
+      ago(45),
+      "provisioner.openicf/MyConnector",
+      { enabled: true, configurationProperties: { password: "hunter2" } },
+      { enabled: false, configurationProperties: { password: "hunter3" } },
+    ),
+    idmConfig(ago(44), "endpoint/x", { a: 1 }, { a: 1 }),
+    request(ago(40), "PUT", "/environment/variables/esv-a", "200", { source: "esv-access" }),
+    request(ago(39), "GET", "/environment/variables/esv-a", "200", { source: "esv-access" }),
+    request(ago(38), "POST", "/environment/startup", "200", { source: "esv-access" }),
+    idmReady(ago(34)),
+    amBoot(ago(30)),
+    ...idmCore(ago(33), "INFO"),
+  ]);
+
+  it("lists who changed what, with a diff that hides secrets, and the restart", async () => {
+    const tenant = fakeTenant({ events });
+    const r = await h.plog(["changes", "dev", "--since", "1h", "-o", "c"], { tenant });
+    expect(r.code, r.err).toBe(0);
+    expect(r.json.changes).toBe(6);
+    expect(r.json.by_type).toMatchObject({
+      journey: 1,
+      script: 1,
+      connector: 1,
+      "esv-variable": 1,
+    });
+    expect(r.json.flags).toMatchObject({ no_change: 1, failed: 0 });
+    const connector = r.json.items.find((i: { type: string }) => i.type === "connector");
+    expect(connector).toMatchObject({ object: "MyConnector", op: "UPDATE" });
+    expect(connector.diff).toEqual([
+      "~ /enabled: true → false",
+      "~ /configurationProperties/password: <masked> → <masked>",
+    ]);
+    expect(r.json.items.map((i: { object: string }) => i.object)).not.toContain("x");
+    expect(r.json.restarts).toMatchObject([
+      { asked: ago(38), idm_ready: "+4m", am_started: "+8m" },
+    ]);
+    expect(r.out + file("c/changes.json")).not.toContain("hunter");
+    expect(file("c/events.jsonl")).toContain("hunter2");
+    expect(tenant.requests.filter((q) => q.url.includes("/monitoring/logs?"))).toHaveLength(2);
+  });
+
+  it("names the admin behind AM's internal user, by the session", async () => {
+    const by = "bbbbbbbb-1111-4222-8333-444444444444";
+    const saves = byTime([
+      sessionCreated(ago(300), by, "session-2"),
+      amConfig(ago(50), "authenticationTreesService", "A", ["nodes"], {
+        userId: "dsameuser",
+        session: "session-1",
+      }),
+      amConfig(ago(49), "ScriptingService", "s", ["script"], { session: "session-1" }),
+      amConfig(ago(40), "authenticationTreesService", "B", ["nodes"], {
+        userId: "dsameuser",
+        session: "session-2",
+      }),
+      amConfig(ago(30), "authenticationTreesService", "C", ["nodes"], {
+        userId: "dsameuser",
+        session: "session-3",
+      }),
+    ]);
+    const r = await h.plog(["changes", "dev", "--since", "1h", "-o", "w"], {
+      tenant: fakeTenant({ events: saves }),
+    });
+    expect(r.code, r.err).toBe(0);
+    const who = Object.fromEntries(
+      r.json.items.map((i: { object: string; by: string }) => [i.object, i.by]),
+    );
+    expect(who).toMatchObject({ A: who.s, B: by, C: "dsameuser" });
+    expect(who.A).not.toBe("dsameuser");
+    expect(file("w/changes.json")).toContain('"recorded_as": "dsameuser"');
+  });
+
+  it("narrows by kind, object and person, and skips idm-core with --no-restarts", async () => {
+    const tenant = fakeTenant({ events });
+    const r = await h.plog(
+      [
+        "changes",
+        "dev",
+        "--since",
+        "1h",
+        "--type",
+        "connector,endpoint",
+        "--object",
+        "myconn",
+        "--no-restarts",
+      ],
+      { tenant },
+    );
+    expect(r.json).toMatchObject({ changes: 1, others: 5 });
+    expect(r.json.restarts).toBeUndefined();
+    expect(tenant.requests.filter((q) => q.url.includes("/monitoring/logs?"))).toHaveLength(1);
+    h.write("saved.jsonl", jsonl(events));
+    const by = await h.plog(["changes", "--in", "saved.jsonl", "--by", "aaaaaaaa"]);
+    expect(by.json.changes).toBe(4);
+  });
+
+  it("points pctl's --name at --object", async () => {
+    const r = await h.plog(["changes", "dev", "--days", "7", "--type", "connector", "--name", "X"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("plog changes dev --since 7d --type connector --object X");
+  });
+
+  it("--resolve without a service account keeps the ids and says why", async () => {
+    const r = await h.plog(["changes", "dev", "--since", "1h", "--resolve"], {
+      tenant: fakeTenant({ events }),
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.json.unresolved).toMatchObject({
+      ids: 3,
+      why: expect.stringContaining("no service account"),
+    });
   });
 });

@@ -150,9 +150,7 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
     const next: string[] = [];
     if (input.conn !== null && lead?.txid && read.window) {
       const { from, to } = read.window;
-      next.push(
-        `plog search ${input.conn} -c am-access,am-authentication,am-core,idm-access --txid ${word(lead.txid)} --from ${utc(from)} --to ${utc(to)}`,
-      );
+      next.push(`plog trace ${input.conn} ${word(lead.txid)} --from ${utc(from)} --to ${utc(to)}`);
     }
     if (input.conn !== null && !baseline && ranked.length > 0 && read.window) {
       const source = asked.sources?.join(",");

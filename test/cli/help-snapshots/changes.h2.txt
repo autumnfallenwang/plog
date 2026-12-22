@@ -1,0 +1,100 @@
+plog changes: show who changed which config, ESVs and restarts in a window, with diffs
+Needs: log API key (nothing with --in); a service account for --resolve
+
+USAGE
+  plog changes (<conn> | --in <path>) (--since <dur> | --from <ts> --to <ts>) [--type <list>]
+    [--object <text>] [--by <text>] [--resolve]
+
+DESCRIPTION
+  Answers "what changed before this broke": journeys, scripts, connectors, mappings, endpoints and
+  other config, ESV writes, promotions and restarts, in one list, oldest first. IDM changes come
+  with a diff; AM's log names the changed fields only.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key; leave it out with --in.
+
+OPTIONS
+      --in <path>       Read a saved file (or a folder of .jsonl files) from search, tail or feed
+                        instead of a tenant; no request is made.
+      --since <dur>     Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [default:
+                        with --in, the whole file] [required: one of --since or --from with --to,
+                        unless --in]
+      --from <ts>       Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. [required: with
+                        --to, unless --since]
+      --to <ts>         Window end, the same format; at most a minute in the future. [required: with
+                        --from, unless --since]
+      --type <list>     Only these kinds, comma-separated: journey, script, node, saml, agent,
+                        connector, mapping, endpoint, emailTemplate, access, repo, esv-variable,
+                        esv-secret, restart, promotion, direct-config, log-key; other config goes by
+                        its own name. [default: every kind]
+      --object <text>   Only objects whose name contains this, in any case.
+      --by <text>       Only changes by this person: their id, or part of it.
+      --resolve         Look up the names of scripts and of people in the tenant's realms with the
+                        profile's service account (GET requests only). Tenant admins keep their ids:
+                        the tenant doesn't let a service account read them.
+      --no-restarts     Don't ask idm-core when IDM came up: one request less for each day of the
+                        window.
+      --top <n>         Changes to show, the latest ones; changes.json has all of them. [default:
+                        20]
+  -o, --out <dir>       Folder for events.jsonl, idm-ready.jsonl and changes.json. [default:
+                        ./plog-out/<conn>-changes-<UTC time>/]
+      --max-events <n>  Stop after n events; the summary then says "truncated". [default: no cap]
+      --no-mask         Print values as they are. By default emails, tokens and credentials are
+                        masked in what is printed; files always hold the original events.
+      --strict          Exit 5 instead of 0 when the result is truncated.
+
+SHARED OPTIONS
+  Config
+        --home <dir>  plog's folder: profiles, noise list, source cache. [default: ~/.plog]
+  Runtime
+    -v, --verbose     More detail on stderr: each request (secrets masked), timings, local times.
+  Help
+    -h, --help        This command: usage, options, examples, output, exit codes, notes.
+        --help-more   Also the shared options. Short form: -hh.
+        --help-all    Also environment variables, the output field reference and every example.
+                      Short form: -hhh.
+        --json        With a help flag: the whole spec as JSON, for agents and tools.
+        --version     Print plog's version.
+
+EXAMPLES
+  # What changed in the last day, and who did it?
+  plog changes prod --since 24h
+  # Everything before an outage
+  plog changes dev --from 2026-12-15T00:00:00Z --to 2026-12-16T11:15:00Z
+  # One connector's history (pctl: log changes --type connector --name MyConnector)
+  plog changes dev --since 30d --type connector --object MyConnector
+
+OUTPUT
+  stdout:  one JSON summary: counts by kind and person, the latest changes, restarts
+  files:   <out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in);
+           <out>/changes.json, every change with its whole diff, masked like stdout
+
+EXIT CODES
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile, no such file
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
+
+NOTES
+  - no_change: saved without a difference. full_replace: at least half of the top-level keys, and 3
+    or more, are gone. duplicate_entry: a list now holds the same entry twice. failed: the
+    environment API refused it.
+  - A journey save writes every node; it is one change, with nodes_changed naming the nodes that
+    differ.
+  - AM saves journeys as its internal user, dsameuser. plog finds the admin by the session the save
+    was made in (recorded_as in changes.json); only when the session's start can't be found does
+    by stay dsameuser.
+  - On staging and production, config arrives by promotion or a direct configuration session, so
+    am-config and idm-config are mostly empty there: look at the promotion, direct-config and esv
+    kinds.
+  - Diffs never show secrets: secret-looking fields print as <masked>, encrypted ones as <encrypted>
+    (IDM writes those anew on every save, so they can differ without a change).
+  - A restart is POST /environment/startup. IDM is usually up 3–5 minutes later, AM after 4–13, once
+    for each instance.
+
+SEE ALSO
+  plog stats, plog patterns, plog trace, plog search
+
+More: plog changes -hhh (environment variables, every output field), --help --json

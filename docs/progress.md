@@ -6,6 +6,13 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **M8: `plog trace` and `plog changes`** ([ADR 0024](adr/0024-trace-and-changes.md)), on a tenant's window or a saved file.
+  - **Started from pctl's `log changes`** ([map](research/pctl-log-code.md#changes)): its object ids are kept, read the other way round, so nothing has to be named first.
+  - **Live check first** (sandbox, dev, staging; read-only, counts and shapes): a login's full id found 145 events, its root 689; a journey save is one transaction of up to 45 events; 80% of the sandbox's AM updates changed nothing; IDM is up 3–5 minutes after a restart request, AM after 4–13. Q4, Q13 and Q14 are answered ([plan](plan.md#open-questions)).
+  - **Found on the way:** AM records journey saves as `dsameuser`; by the session id, all 918 such changes of 25 days on two tenants got their real admin. A service account may not read tenant admins (403), so `--resolve` names scripts and realm users. For idm-core, `eq` takes the tenant 4–13 s a day where `co` and `sw` take 40 s or more; joining sources in one request is slower than two requests side by side.
+  - **Live, the built commands:** four traces (6 to 534 events, 6 to 60 lines, 1.5 s each); 25 days of changes: 4,559 events are 526 changes on the sandbox.
+  - **Compared with pctl's `log changes`:** six kinds, one object each, 20 days on the dev tenant: the same 85 changes, times within 2 s (pctl prints the payload's own time). pctl needed a run for each object and printed up to 2.2 MB for one; asked with `--from/--to` it found 0 or 1 of them, because its default `--days 1` wins.
+
 - **M7: `plog stats` and `plog patterns`** ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)), on a tenant's window or a saved file (`--in`), with the presets `logins`, `idm-traffic`, `esv-writes`, `restarts` and a user's own.
   - **No pctl code to start from** (pctl has no analysis); the fetching is `search`'s own loop, now shared (`src/commands/fetch.ts`).
   - **Live check first** (sandbox, dev, staging; read-only, counts only): over 98% of `AM-LOGIN-COMPLETED` are machine logins, so the logins preset counts `AM-TREE-LOGIN-COMPLETED`; over 97% of idm-access is scheduled tasks; an idm-core record is several events.

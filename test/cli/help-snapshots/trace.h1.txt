@@ -1,0 +1,74 @@
+plog trace: follow one transaction across AM and IDM as a timeline
+Needs: log API key (nothing with --in)
+
+USAGE
+  plog trace (<conn> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>) [--exact] [--top
+    <n>]
+
+DESCRIPTION
+  Answers "what happened to this request": every event of a transaction, and of the requests that
+  belong to the same journey, in one ordered timeline. Steps, results, requests and problems get
+  their own lines; the debug lines between them are counted.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key; leave it out with --in.
+  <txid>  Transaction id: the x-forgerock-transactionid header of a response, or a txid from
+          patterns.
+
+OPTIONS
+      --in <path>       Read a saved file (or a folder of .jsonl files) from search, tail or feed
+                        instead of a tenant; no request is made.
+      --since <dur>     Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [default:
+                        with --in, the whole file] [required: one of --since or --from with --to,
+                        unless --in]
+      --from <ts>       Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. [required: with
+                        --to, unless --since]
+      --to <ts>         Window end, the same format; at most a minute in the future. [required: with
+                        --from, unless --since]
+      --exact           Only this id. By default plog searches for its root, which also finds what
+                        AM asked of IDM and the journey's other requests.
+  -c, --source <list>   Log sources, comma-separated (see: plog help sources). Checked against the
+                        tenant's own list. [default: every AM and IDM source]
+      --top <n>         Lines of the timeline to show; timeline.txt has every line. [default: 40]
+  -o, --out <dir>       Folder for events.jsonl, idm-core.jsonl and timeline.txt. [default:
+                        ./plog-out/<conn>-trace-<UTC time>/]
+      --max-events <n>  Stop after n events; the summary then says "truncated". [default: no cap]
+      --no-mask         Print values as they are. By default emails, tokens and credentials are
+                        masked in what is printed; files always hold the original events.
+      --strict          Exit 5 instead of 0 when the result is truncated.
+
+EXAMPLES
+  # A failed login, from the id in its response header
+  plog trace prod 11111111-2222-4333-8444-555555555555-request-3/0 --since 2h
+  # A known time: narrower is faster
+  plog trace prod 11111111-2222-4333-8444-555555555555 --from 2026-12-16T11:10:00Z --to 2026-12-16T11:20:00Z
+  # From a file tail wrote, without asking the tenant
+  plog trace --in live.jsonl 11111111-2222-4333-8444-555555555555
+
+OUTPUT
+  stdout:  one JSON summary: how each journey ended, problems, and the timeline
+  files:   <out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in);
+           <out>/timeline.txt, a line for every event, masked like stdout
+
+EXIT CODES
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile, no such file
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
+
+NOTES
+  - The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same
+    browser's next requests share.
+  - idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their
+    stack traces don't, so search idm-core around that time for more.
+  - A narrow window is much faster: looking through a day of idm-core for an id can take the tenant
+    a minute or more; -c without idm-core skips that.
+  - Nothing found usually means the window: the id must be within it, events arrive 1–3 minutes
+    late, and the tenant keeps 30 days.
+
+SEE ALSO
+  plog patterns, plog changes, plog search, plog help sources
+
+More: plog trace -hh (shared options), -hhh (everything), --help --json

@@ -78,7 +78,7 @@ EXAMPLES
 OUTPUT
   stdout:  one JSON summary: the top patterns, the new ones, next (a screen at most)
   files:   <out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent;
-           <out>/patterns.json, every pattern
+           <out>/patterns.json, every pattern, masked like stdout
 
 OUTPUT FIELDS
   command, conn or in, sources  what was read

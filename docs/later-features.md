@@ -30,40 +30,9 @@ Every analysis command also takes `--in <file>`, to analyze a saved file without
 
 `plog stats` and `plog patterns`: see [design.md](design.md#stats) and [ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md).
 
-## Trace and changes (M8)
+## Trace and changes (M8): built
 
-- `plog trace <conn> <txid>`: one ordered timeline across `am-access`, `am-authentication`, `am-core`, `idm-access`, `idm-core`.
-- `plog changes <conn> --from … --to …`: every change in the window across `am-config`, `idm-config` and `environment-access` (ESV writes, restarts, promotions), sorted by time. Each entry: who, when, operation, changed fields, and a computed diff (secrets masked); flags full replaces and duplicates. Optional filters: `--type`, `--object`. On staging and production, `environment-access` is the main source: config there changes only by promotion.
-- `--resolve-users`: ids → names where the account may look them up (ESV "last changed by" matched by time, marked as inferred), using the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)).
-- Restart timeline: ESV writes and `POST /environment/startup` from `environment-access`, AM and IDM starts and stops from the core logs, counts per hour.
-
-```
-$ plog trace dev 00-9352…
-{
-  "sources": ["am-access", "am-authentication", "am-core", "idm-access"], "events": 31, "file": "plog-out/dev-trace-…/events.jsonl",
-  "timeline": [
-    "11:14:38.101 am-auth  MainLogin  Script:GetUserDetails → Success",
-    "11:14:38.152 am-auth  ReadClaims  ClaimsSwitch → B",
-    "11:14:38.153 am-core  ERROR AuthTreeExecutor  NullPointerException (outcome 'B' has no link)",
-    "11:14:38.160 am-auth  MainLogin  FAILED"
-  ]
-}
-```
-
-```
-$ plog changes dev --from 2026-12-15T00:00Z --to 2026-12-16T12:00Z
-{
-  "changes": 41, "file": "plog-out/dev-changes-…/changes.json",
-  "items": [
-    {"at": "2026-12-15T06:45:39Z", "by": "<admin-a>", "src": "idm-config", "op": "UPDATE", "object": "repo.ds",
-     "diff": {"paths": 681, "removed_keys": ["ldapConnectionFactories", "security", "commands", "queries", "…"], "kept": ["resourceMapping"]},
-     "flag": "FULL REPLACE: 7 of 8 top-level keys removed"},
-    {"at": "2026-12-15T07:55:51Z", "by": "<admin-b>", "op": "PATCH", "object": "authentication",
-     "diff": {"added": "/rsFilter/staticUserMapping/13"}, "flag": "duplicate of entry 12"},
-    {"at": "2026-12-16T11:04:58Z", "by": "<admin-b>", "src": "environment-access", "op": "ESV apply (restart)", "esvs": 2}
-  ]
-}
-```
+`plog trace` and `plog changes`: see [design.md](design.md#trace) and [ADR 0024](adr/0024-trace-and-changes.md).
 
 ## Watch and incident (M9)
 

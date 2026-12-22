@@ -18,6 +18,8 @@ LOGS
 ANALYSIS
   stats     count events by time and fields, and point out what stands out
   patterns  reduce messages to patterns, count them, and find the new ones
+  trace     follow one transaction across AM and IDM as a timeline
+  changes   show who changed which config, ESVs and restarts in a window, with diffs
 
 HELP
   help      explain a topic or a command

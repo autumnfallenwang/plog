@@ -41,11 +41,11 @@ The full behaviour is in [design.md](design.md).
 |---|---|---|
 | Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
 | Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
-| Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before M8 |
+| Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? **Answered in M8: no.** The scope is refused for service accounts, and a token with the AM and IDM scopes gets a 401 from the log API | done |
 | Q11 | How far behind live must the feed stay to be complete? **Answered in M6:** everything searchable within 45 s on a busy sandbox source and 60 s on a dev tenant; default lag 2 minutes, overlap 30 s ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q12 | The feed's name and shape. **Decided in M6:** a new command, `plog feed`, search-based, with a state file to resume and size-based rotation ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
-| Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? One sandbox login found its id in 9 events across am-access, am-authentication, am-core and am-activity, and none in IDM | M8 live check |
-| Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads (log API, promotion, custom-domain and ESV views) | M8 live check |
+| Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? **Answered in M8: yes**, with a suffix (`<id>/0/1`), so plog searches for the id's root; idm-core's lines only mention it in their text | done |
+| Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads. **Answered in M8** for ESV writes, restarts and direct configuration sessions over 29 days ([research](research/paic-log-api.md#seen-live-in-m8)); no promotion was made in that time, so those are named from their path only | done |
 | Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
 | Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M7 |
 
@@ -69,7 +69,7 @@ Public repo, MIT licence, docs moved in, ADRs, templates.
 
 Built and checked locally on Node 22.12 and 26; CI passed on Ubuntu, macOS and Windows with Node 22.12 and on Ubuntu with the current LTS ([progress](progress.md#2026-12-21)).
 
-Help topics are written in the milestone that builds what they describe: `config` in M3; `sources`, `filters`, `time`, `output` and `rate-limits` in M4; `agents` in M6.
+Help topics are written in the milestone that builds what they describe: `config` in M3; `sources`, `filters`, `time`, `output` and `rate-limits` in M4; `shipping` in M6; `presets` in M7; `agents` in M10.
 
 ### M3: conn and token ✅
 
@@ -105,12 +105,14 @@ The summary tier ([later-features.md](design.md#stats)): `stats` (counts by time
 
 Done ([progress](progress.md#2026-12-22), [ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): both commands, `--in`, four presets and `presets.yaml`, the `presets` help topic. `--fields` was dropped: `--group` and `jq` cover it. Tested locally (no CI run) and live.
 
-### M8: trace and changes ⬜
+### M8: trace and changes ✅
 
 `trace <txid>` (one transaction across AM and IDM sources) and `changes` (config, ESV and restart changes in a window, with diffs, who and when). Start from pctl's `log changes` (`cli/log.py`, `services/log/change_service.py`).
 
 - **Live check first** (Q13, Q14). Known already: a transaction is found with `/payload/transactionId co "<id>"` (`/payload co` matches only text payloads, so idm-core's lines need their own text match); idm-config events carry `before`, `after` and `changedFields`, so diffs are exact; am-config is empty outside dev.
 - **Compared** with pctl's `log changes` on the same window.
+
+Done ([progress](progress.md#2026-12-22), [ADR 0024](adr/0024-trace-and-changes.md), [what was kept from pctl](research/pctl-log-code.md#changes)): both commands, also with `--in`. Tested locally (no CI run) and live.
 
 ### M9: watch and incident ⬜
 

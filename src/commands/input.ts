@@ -1,5 +1,12 @@
 import { join } from "node:path";
-import { describeHome, findProfile, type Home, openHome, readProfiles } from "../core/config";
+import {
+  describeHome,
+  findProfile,
+  type Home,
+  openHome,
+  readProfiles,
+  type StoredProfile,
+} from "../core/config";
 import { needLogKey, platformOf } from "../core/credentials";
 import { inSources, timeOf } from "../core/events";
 import { ExitCode, PlogError, UsageError } from "../core/exit";
@@ -77,6 +84,8 @@ export interface Input {
   /** The run's folder. */
   dir: string;
   home: Home;
+  /** Missing with --in. */
+  profile?: StoredProfile;
   stats: RequestStats;
   read(q: ReadQuery, onEvent: (e: LogEvent, line: string) => void): Promise<ReadResult>;
   /** `prod`, or `--in file`: how a follow-up command names the same input. */
@@ -133,6 +142,7 @@ export async function openInput(
     started,
     dir,
     home,
+    profile,
     stats,
     again: name,
     async read(q, onEvent) {
@@ -364,4 +374,54 @@ export function finish(r: ReadResult, strict: boolean | undefined): ExitCode {
     });
   }
   return ExitCode.Done;
+}
+
+/**
+ * Reads that don't depend on each other, side by side: joining their sources into one request
+ * made the tenant about four times slower (live), and one after the other adds their times up.
+ * The events come back in time order, the first read's first where the times are equal.
+ */
+export async function readTogether(
+  input: Input,
+  queries: readonly ReadQuery[],
+): Promise<{ events: LogEvent[]; result: ReadResult; files: string[] }> {
+  const lists: LogEvent[][] = queries.map(() => []);
+  const reads = await Promise.all(
+    queries.map((q, i) => input.read(q, (e) => void (lists[i] as LogEvent[]).push(e))),
+  );
+  return {
+    events: lists.flat().sort((a, b) => timeOf(a) - timeOf(b)),
+    result: merged(reads),
+    files: [...new Set(reads.map((r) => r.file))],
+  };
+}
+
+/** Two reads of one window as one result: the counts together, and the first reason to stop. */
+function merged(reads: readonly ReadResult[]): ReadResult {
+  const [first, ...more] = reads as [ReadResult, ...ReadResult[]];
+  return more.reduce<ReadResult>((a, b) => {
+    const ends = [a.covered, b.covered].filter((c) => c !== null);
+    return {
+      window: a.window,
+      events: a.events + b.events,
+      pages: a.pages + b.pages,
+      covered: ends.length
+        ? {
+            first: ends.map((c) => c.first).sort()[0] as string,
+            last: ends
+              .map((c) => c.last)
+              .sort()
+              .at(-1) as string,
+          }
+        : null,
+      truncated: a.truncated || b.truncated,
+      reason: a.reason ?? b.reason,
+      warnings: [
+        ...a.warnings,
+        ...b.warnings.filter((w) => !a.warnings.some((x) => x.code === w.code)),
+      ],
+      file: a.file,
+      failure: a.failure ?? b.failure,
+    };
+  }, first);
 }

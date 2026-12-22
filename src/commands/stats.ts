@@ -81,7 +81,7 @@ export const stats: CommandSpec = {
   output: {
     stdout: "one JSON summary: groups, buckets, anomalies, next (a screen at most)",
     files:
-      "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket",
+      "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket, masked like stdout",
     fields: [
       ...commonFields,
       { name: "group, by", description: "the fields counted by, and the bucket length" },

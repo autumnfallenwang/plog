@@ -7,6 +7,11 @@
 const SENSITIVE_KEY =
   /^(authorization|cookie|set-cookie|x-api-secret|x-api-key|password|passwd|secret|client_secret|token|access_token|refresh_token|id_token|tokenid|assertion|code|otp)$/i;
 
+/** A field whose value is never printed, whatever it looks like. */
+export function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEY.test(key);
+}
+
 const RULES: ReadonlyArray<[RegExp, string]> = [
   // JWTs and JWEs: base64url JSON headers start with eyJ.
   [/\beyJ[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]*){2,4}/g, "<jwt>"],

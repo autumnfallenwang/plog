@@ -132,6 +132,17 @@ Short URL keys used below:
 - The `*-everything` sources aggregate only their own family. No source spans AM and IDM together.
 - frodo's attribution caveat **[obs]**: am-config changes to trees and nodes are attributed to `dsameuser`. To find the real admin, follow `trackingIds` to am-activity `AM-SESSION-CREATED` (FL CapabilityMetadata.ts).
 
+### Seen live in M8
+
+Sandbox, dev and staging tenants, 2026-12-22, 7 to 29 days, counts and shapes only **[obs]**:
+- **Writes in environment-access:** `PUT /environment/variables/<name>`, `PUT /environment/secrets/<name>`, `POST /environment/secrets/<name>/versions` (and `/versions/<n>`), `DELETE` of both, `POST /environment/startup` (a restart), `PUT /environment/direct-configuration/session/init|apply|abort`, `POST /keys` (a new log API key). No promotion was made in that time.
+- **A restart:** `OpenIDM ready` in idm-core 3–5 minutes after the request, `AM-BOOT-JSON-UPDATED` in am-config after 4–13, once for each instance. Both also appear without a request.
+- **am-config:** `changedFields` names the fields; there is no before or after. A journey save is one transaction with an event for each node, most of them with an empty list. Journey saves are recorded as `dsameuser`; `trackingIds` is the admin's session, which am-activity's `AM-SESSION-CREATED` ties to a person.
+- **idm-config:** `before` and `after` whole, up to 235 KB; 98 of 433 updates changed nothing. Not empty on dev only: staging had none in 29 days.
+- **Transaction ids:** `<uuid>/0/1`, `<uuid>-<n>`, `<uuid>-request-<n>/0/1`, `00-<trace>-<span>-01/0`. The `transactionId` parameter matches any id that contains it, in JSON events only.
+- **Service accounts:** the scope `fr:idc:monitoring:*` is refused, and a token with the AM and IDM scopes gets a 401 from the log API. `GET /openidm/managed/teammember/<id>` is a 403.
+- **Filter speed on a day of idm-core:** `/payload eq` 4–13 s; `co` and `sw` 29 s to 6 minutes, although both find the same single line.
+
 ## 4. New log-related features, 2025–2026
 
 | Date | Feature | ID | Source |

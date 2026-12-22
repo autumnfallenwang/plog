@@ -74,7 +74,7 @@ export const patterns: CommandSpec = {
   output: {
     stdout: "one JSON summary: the top patterns, the new ones, next (a screen at most)",
     files:
-      "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern",
+      "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern, masked like stdout",
     fields: [
       ...commonFields,
       { name: "messages", description: "messages counted; idm-core writes one as several events" },

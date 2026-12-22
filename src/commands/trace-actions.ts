@@ -1,0 +1,174 @@
+import { join } from "node:path";
+import { timeOf } from "../core/events";
+import { type ExitCode, UsageError } from "../core/exit";
+import { printCompact } from "../core/io";
+import type { LogEvent } from "../core/logapi";
+import { maskText } from "../core/mask";
+import { causeOf, Miner, RecordReader, templateOf } from "../core/patterns";
+import { MINUTE_MS } from "../core/time";
+import { lineText, timeline, traceFacts, traceLine, transactionRoot } from "../core/trace";
+import type { RunContext } from "../help/spec";
+import { wholeNumber } from "./fetch";
+import {
+  finish,
+  type InputOptions,
+  inputSummary,
+  openInput,
+  readOptions,
+  readTogether,
+} from "./input";
+import { shown, writeTextFile } from "./log-run";
+import { short } from "./stats-actions";
+
+/** plog trace: one transaction across AM and IDM, as a timeline (ADR 0024). */
+
+interface TraceOptions extends InputOptions {
+  exact?: boolean;
+  top?: string;
+  mask?: boolean;
+  strict?: boolean;
+}
+
+/** Every AM and IDM source with JSON events; idm-core's lines are asked for on their own. */
+export const TRACE_SOURCES = [
+  "am-access",
+  "am-activity",
+  "am-authentication",
+  "am-config",
+  "am-core",
+  "idm-access",
+  "idm-activity",
+  "idm-authentication",
+  "idm-config",
+  "idm-recon",
+  "idm-sync",
+];
+const TEXT = "idm-core";
+const EXAMPLE = {
+  tenant: "plog trace dev <txid> --since 2h",
+  saved: "plog trace --in events.jsonl <txid>",
+};
+
+export async function runTrace(ctx: RunContext): Promise<ExitCode> {
+  const { io } = ctx;
+  const o = ctx.opts as TraceOptions;
+  // With --in there is no profile, so the one argument is the id.
+  const [conn, txid] =
+    o.in !== undefined && ctx.args.length < 2
+      ? [undefined, ctx.args[0]]
+      : [ctx.args[0], ctx.args[1]];
+  if (!txid?.trim()) {
+    throw new UsageError({
+      message: "trace needs a transaction id.",
+      why: "It is the x-forgerock-transactionid header of a response, or txid in the output of plog patterns and stats.",
+      tries: [EXAMPLE.tenant, EXAMPLE.saved],
+    });
+  }
+  const root = o.exact ? txid.trim() : transactionRoot(txid);
+  if (root.length < 8) {
+    throw new UsageError({
+      message: `${txid} is too short for a transaction id.`,
+      why: "plog searches for the id anywhere in the field, so a short text would match other requests.",
+    });
+  }
+  const top =
+    o.top === undefined ? 40 : wholeNumber(o.top, "--top", "lines", `${EXAMPLE.tenant} --top 100`);
+  const asked = readOptions(ctx, conn, o, { sources: [...TRACE_SOURCES, TEXT] });
+  const input = await openInput(ctx, conn, o, EXAMPLE);
+
+  const quoted = JSON.stringify(root);
+  const all = asked.sources as string[];
+  const json = all.filter((s) => s !== TEXT);
+  const base = { window: asked.window, maxEvents: asked.maxEvents };
+  const queries = [
+    {
+      ...base,
+      sources: json,
+      filter: `/payload/transactionId ${o.exact ? "eq" : "co"} ${quoted}`,
+      file: "events.jsonl",
+    },
+    {
+      ...base,
+      sources: all.filter((s) => s === TEXT),
+      filter: `/payload co ${quoted}`,
+      file: "idm-core.jsonl",
+    },
+  ].filter((q) => q.sources.length > 0);
+  const { events, result, files } = await readTogether(input, queries);
+
+  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const lines = events.map(traceLine).map((l) => ({ ...l, text: tidy(l.text) }));
+  const t = timeline(lines, top);
+  const facts = traceFacts(events);
+  const miner = new Miner();
+  const reader = new RecordReader();
+  for (const r of [...events.flatMap((e) => reader.push(e)), ...reader.flush()]) miner.add(r);
+  const bad = miner
+    .ranked()
+    .filter((p) => /^(ERROR|SEVERE|FATAL|WARN|WARNING)$/.test(p.level ?? ""));
+  const file = join(input.dir, "timeline.txt");
+  writeTextFile(file, lines.map((l) => `${lineText(l, 2000)}\n`).join(""));
+
+  const by = new Map<string, number>();
+  for (const e of events) by.set(e.source ?? "?", (by.get(e.source ?? "?") ?? 0) + 1);
+  const firstAt = events.length ? timeOf(events[0] as LogEvent) : 0;
+  const lastAt = events.length ? timeOf(events.at(-1) as LogEvent) : 0;
+  printCompact(io, {
+    ...inputSummary(
+      ctx,
+      input,
+      { ...asked, filter: `transaction ${root}` },
+      { ...o, txid },
+      result,
+    ),
+    root,
+    ids: facts.ids.length,
+    by_source: Object.fromEntries([...by].sort((a, b) => b[1] - a[1])),
+    milliseconds: lastAt - firstAt,
+    journeys: facts.journeys.map((j) => ({
+      ...j,
+      ...(j.reason ? { reason: tidy(j.reason) } : {}),
+    })),
+    problems: bad.slice(0, 5).map((p) => {
+      const cause = causeOf(p);
+      return {
+        count: p.count,
+        source: p.source,
+        level: p.level,
+        template: tidy(templateOf(p)).slice(0, 300),
+        ...(cause ? { cause: tidy(cause).slice(0, 300) } : {}),
+      };
+    }),
+    timeline: t.lines,
+    ...(t.leftOut > 0 ? { left_out: `${t.leftOut} more lines like these in timeline.txt` } : {}),
+    next: nextSteps(),
+    files: {
+      events: files,
+      timeline: shown(io, file),
+    },
+  });
+  return finish(result, o.strict);
+
+  function nextSteps(): string[] {
+    if (input.conn === null) return [];
+    if (events.length === 0) {
+      const wider = o.since ? "7d" : undefined;
+      return wider ? [`plog trace ${input.conn} ${txid} --since ${wider}`] : [];
+    }
+    const from = short(new Date(Math.floor((firstAt - 30 * MINUTE_MS) / 1000) * 1000));
+    const to = short(
+      new Date(Math.min(Math.ceil((lastAt + 30 * MINUTE_MS) / 1000) * 1000, io.now().getTime())),
+    );
+    const next: string[] = [];
+    if (bad.length) {
+      next.push(
+        `plog patterns ${input.conn} -c ${bad[0]?.source} --level warn --from ${from} --to ${to}`,
+      );
+    }
+    if (bad.length || facts.journeys.some((j) => j.result === "FAILED")) {
+      const day = short(new Date(Math.floor((firstAt - 24 * 60 * MINUTE_MS) / 1000) * 1000));
+      next.push(`plog changes ${input.conn} --from ${day} --to ${to}`);
+    }
+    return next;
+  }
+}

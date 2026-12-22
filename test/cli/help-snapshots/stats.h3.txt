@@ -79,7 +79,7 @@ EXAMPLES
 OUTPUT
   stdout:  one JSON summary: groups, buckets, anomalies, next (a screen at most)
   files:   <out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every
-           group and bucket
+           group and bucket, masked like stdout
 
 OUTPUT FIELDS
   command, conn or in, sources  what was read

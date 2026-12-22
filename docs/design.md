@@ -203,6 +203,32 @@ Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-lo
 - An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status).
 - `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`.
 
+### trace
+
+```
+plog trace (<name> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>)
+           [--exact] [-c <source[,source]>] [--top 40] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+```
+
+One transaction across AM and IDM as a timeline ([ADR 0024](adr/0024-trace-and-changes.md)).
+- It searches for the **root** of the id (`<id>/0/1` → `<id>`; `<uuid>-request-3` → `<uuid>`), which also finds what AM asked of IDM and the journey's other requests; `--exact` keeps to the id as given. Two searches run side by side: the JSON sources by `/payload/transactionId`, idm-core by text.
+- `timeline`: steps, results, requests, warnings and errors on a line each, in order; quieter debug lines between them folded into counts. `timeline.txt` has a line for every event. Also `journeys` (how each ended) and `problems` (as patterns).
+
+### changes
+
+```
+plog changes (<name> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
+             [--type <list>] [--object <text>] [--by <text>] [--resolve] [--no-restarts]
+             [--top 20] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+```
+
+Who changed what, from am-config, idm-config and environment-access at once ([ADR 0024](adr/0024-trace-and-changes.md)).
+- One entry per change: when, who, kind (`journey`, `script`, `connector`, `esv-variable`, `promotion` …), object, operation, changed fields, and for IDM a diff. A journey save, up to 45 events live, is one entry that names the nodes that differ.
+- **Who** is the person: AM records journey saves as its internal user `dsameuser`, and plog finds the admin by the session. `--resolve` adds names for scripts and realm users with the service account.
+- **Flags:** `no_change`, `full_replace`, `duplicate_entry`, `failed`.
+- **Restarts:** each request (`POST /environment/startup`) with how long IDM and AM took to come up, and starts nobody asked for. This needs a second search in idm-core, one request for each day; `--no-restarts` leaves it out.
+- Diffs are masked in the output and in `changes.json`; only `events.jsonl` has the original values.
+
 ### skill
 
 ```
@@ -244,7 +270,7 @@ A command that needs only a log key, only a service account, or both says so on 
 
 ### `plog --help` (root)
 
-- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`, `feed`, `ship`), **Analysis** (`stats`, `patterns`, and what M8 and M9 add).
+- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`, `feed`, `ship`), **Analysis** (`stats`, `patterns`, `trace`, `changes`, and what M9 adds).
 - **Start here:** the three commands a new user runs (`conn add`, `conn validate`, `search … --since 30m`).
 - **Topics:** the `plog help <topic>` list. Version, config path, and where the skill is installed (if it is).
 
@@ -383,7 +409,7 @@ The order is [plan.md](plan.md#milestones)'s ([ADR 0020](adr/0020-engine-feed-an
 | M3–M5 (built) | `conn`, `token`, `search`, `tail` | correct, agent-safe basics |
 | M6 | the feed for log engines: a complete, resumable stream of the original events for standard shippers; shipping configs tested end to end; `plog ship` | log engines need every event, and tail misses some ([research](research/tail-late-events.md)) |
 | M7 (built) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
-| M8 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
+| M8 (built) | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
 | M9 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
 | M10 | the official skill | written once the commands it teaches exist |
 | M11 | the first release | ships every command built by then |
