@@ -189,7 +189,7 @@ plog keeps the same flags (familiar to anyone who uses frodo) and puts examples 
 | Flag | Shows | Who it's for |
 |---|---|---|
 | `-h`, `--help` | everything about **this command**: usage, description, its own options, examples (3+), output, exit codes, notes, see also | the default; enough to use the command correctly |
-| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). `--mask` and `--fields` join them in v0.2 | when changing defaults that apply to every command |
+| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). `--mask` and `--fields` join them in M7 | when changing defaults that apply to every command |
 | `-hhh`, `--help-all` | `-hh` plus **environment variables** with their precedence (`PLOG_HOME` … "overridden by `--home`"; `PLOG_<NAME>_LOG_API_SECRET` … "used instead of the profile's value"), the full output field reference, and every example | complete reference, also what `--help --json` returns |
 
 A command that needs only a log key, only a service account, or both says so on one line (like frodo's "Deployment:" line), for example `Needs: log API key`.
@@ -328,13 +328,18 @@ Day-1 checks (see [development.md](development.md#tests)): every command and opt
 
 ## Roadmap
 
-| Release | Adds | Why then |
+The order is [plan.md](plan.md#milestones)'s ([ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md)):
+
+| Milestone | Adds | Why then |
 |---|---|---|
-| v0.1 | `conn`, `token`, `search`, `tail`, `skill` + the official skill | correct, agent-safe basics, usable by agents from day one |
-| v0.2 (skill updated with each) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also work on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
-| v0.3 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
-| v0.4 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `incident` (outage window, changes, restarts, top errors → report) | live troubleshooting and one-command investigations |
-| later | `query` (SQL over saved files, DuckDB), `ship` (example Filebeat / Alloy / OTel Collector configs), `doctor` | when real use needs them |
+| M3–M5 (built) | `conn`, `token`, `search`, `tail` | correct, agent-safe basics |
+| M6 | the feed for log engines: a complete, resumable stream of the original events for standard shippers; shipping configs tested end to end; `plog ship` | log engines need every event, and tail misses some ([research](research/tail-late-events.md)) |
+| M7 | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
+| M8 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
+| M9 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
+| M10 | the official skill | written once the commands it teaches exist |
+| M11 | the first release | ships every command built by then |
+| later | `query` (SQL over saved files, DuckDB), `doctor` | when real use needs them |
 
 ## Open questions
 

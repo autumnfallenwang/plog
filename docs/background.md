@@ -85,26 +85,26 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
 | Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |
 | Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
-| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default | v0.1; `--mask`/`--fields` v0.2 |
-| Raw lines too many for a model | `stats`, `patterns` ([later features](later-features.md#v02-stats-and-patterns)) | v0.2 |
-| One request across AM and IDM needs several searches | `-c` takes a list (v0.1); `trace <txid>` | v0.1 / v0.3 |
-| `log changes` needs a name, misses `authentication` and ESVs, no diff | `changes` over a window with diffs, full-replace flags | v0.3 |
-| Logs show ids, not names | `--resolve-users` with the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)) | v0.3 |
-| Restarts and ESV applies drive outages | restart timeline from `environment-access` and core logs | v0.3 |
-| An investigation took an hour and 20 queries | `incident` | v0.4 |
-| Live tests: no summary, no "tell me when", several pollers, missed events, no way to follow one request | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line, live transaction follow | v0.4 |
+| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default | v0.1; `--mask`/`--fields` M7 |
+| Raw lines too many for a model | `stats`, `patterns` ([later features](later-features.md#stats-and-patterns-m7)) | M7 |
+| One request across AM and IDM needs several searches | `-c` takes a list (v0.1); `trace <txid>` | v0.1 / M8 |
+| `log changes` needs a name, misses `authentication` and ESVs, no diff | `changes` over a window with diffs, full-replace flags | M8 |
+| Logs show ids, not names | `--resolve-users` with the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)) | M8 |
+| Restarts and ESV applies drive outages | restart timeline from `environment-access` and core logs | M8 |
+| An investigation took an hour and 20 queries | `incident` | M9 |
+| Live tests: no summary, no "tell me when", several pollers, missed events, no way to follow one request | `watch`, `--until`, markers, one tail many readers, `--backfill`, status line, live transaction follow | M9 |
 | Results come oldest first | `covered` shows the span fetched; truncation drops the newest, and the summary says so | v0.1 |
-| Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` later | v0.1 / v0.4 |
+| Events arrive 1–3 minutes late | `recent_window` warning; `tail` notes it; `--backfill` later | v0.1 / M9 |
 | Tail first call covers 15 s, then re-sends batches | `tail` de-duplication | v0.1 |
 | Large JSON events stored as two text entries | `split_entries` warning when fragments arrive; re-joining later | v0.1 / later |
 | Filter path without `/` → opaque 500; window over 24 h → opaque 400 | filters checked before sending; windows split automatically | v0.1 |
 | Requests time out on the tenant after 60 s | each request times out at 60 s and is retried with backoff | v0.1 (M4) |
 | Large JSON events missed by field filters | `field_filter_split` warning with the `or /payload co` form | v0.1 (M4) |
-| 60 requests a minute shared by every reader | pacing; later one tail per environment | v0.1 / v0.4 |
-| New `environment-access`, `iga-api`, `jas`, `ws-*` sources | searchable now (live source list); used by `changes` | v0.1 / v0.3 |
+| 60 requests a minute shared by every reader | pacing; later one tail per environment | v0.1 / M9 |
+| New `environment-access`, `iga-api`, `jas`, `ws-*` sources | searchable now (live source list); used by `changes` | v0.1 / M8 |
 | ELK stack heavy and unused by agents | no backend in plog; [shipping.md](shipping.md) | done (docs) |
 | People still want to browse logs | `lnav` documented as the local viewer ([later features](later-features.md#later-when-real-use-needs-them)) | later |
-| Journey testing hard to troubleshoot | out of scope; `trace` covers failed journeys afterwards | v0.3 |
+| Journey testing hard to troubleshoot | out of scope; `trace` covers failed journeys afterwards | M8 |
 | Ping's remote MCP returns raw events only | CLI first, summary-first; MCP later only if needed ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)) | – |
 
 ## Conclusion

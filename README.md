@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** v0.1 is being built. `conn`, `token`, `search` and `tail` work (M3–M5); `skill` comes next (M6), and its help already describes it. See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** being built; no release yet. `conn`, `token`, `search` and `tail` work (M3–M5). Next: a complete feed of the original events for log engines (M6), then the agent analysis commands; the skill and the first release come after ([ADR 0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md)). See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## Why
 
@@ -60,7 +60,7 @@ Commands, tests, docs flow and release steps: [docs/development.md](docs/develop
 | [docs/progress.md](docs/progress.md) | Dated log of what was done and decided |
 | [docs/adr/](docs/adr/) | Architecture decision records, one decision each |
 | [docs/background.md](docs/background.md) | Why plog exists: what went wrong with earlier tools |
-| [docs/later-features.md](docs/later-features.md) | v0.2 and later: stats, patterns, trace, changes, watch, incident |
+| [docs/later-features.md](docs/later-features.md) | after search and tail: the feed for log engines, stats, patterns, trace, changes, watch, incident |
 | [docs/shipping.md](docs/shipping.md) | Getting PAIC logs into Elastic or Loki, with example shipper configs |
 | [docs/development.md](docs/development.md) | Build, test, link, docs flow, release |
 | [docs/research/](docs/research/) | Research notes: the PAIC log API, agent log tools, CLI vs MCP |
@@ -90,6 +90,7 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0017](docs/adr/0017-package-name.md) | Package `@autumnfallenwang/plog`; the command and release files stay `plog` |
 | [0018](docs/adr/0018-time-input.md) | Time input: a zone is required, one window form at a time |
 | [0019](docs/adr/0019-shared-options-exit-codes-home.md) | Shared options, exit code 1, plog's home folder, secret variable names |
+| [0020](docs/adr/0020-engine-feed-and-analysis-before-skill-and-release.md) | After search and tail: the log-engine feed and agent analysis, then the skill and the first release |
 
 ## License
 

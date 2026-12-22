@@ -1,8 +1,8 @@
-# Later features (v0.2 and after)
+# Later features (M6 and after)
 
 **Updated:** 2026-12-21
 
-What comes after v1 ([design.md](design.md)), in the order of [plan.md](plan.md#milestones). Each release is used in real work before the next one starts ([ADR 0010](adr/0010-small-v1-progressive-releases.md)). Commands and options here are proposals; their final form is decided when they are built.
+What comes after `search` and `tail` ([design.md](design.md)), in the order of [plan.md](plan.md#milestones) ([ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md)): first the feed for log engines (M6, [shipping.md](shipping.md)), then the analysis commands below. Each milestone is used in real work before the next one starts. Commands and options here are proposals; their final form is decided when they are built.
 
 ## The summary-first tier
 
@@ -26,7 +26,7 @@ Rules for every command (same as v1, [ADR 0009](adr/0009-output-contract.md)):
 
 Every analysis command also takes `--in <file>`, to analyze a saved file without calling the API ("fetch once, analyze many"; the 60 requests a minute are shared).
 
-## v0.2: stats and patterns
+## Stats and patterns (M7)
 
 - `plog stats <conn> (--preset <name> | -c … [-q …]) --from … --to … --by 1h --group <field,…>`: counts by time bucket and fields; flags anomalies (for example an hour with failures and no successes).
 - `plog patterns <conn> -c … --level error …`: messages reduced to templates (numbers, ids, emails, tokens masked), with counts, first and last seen, a sample transaction id, and new-vs-baseline when a baseline window is given.
@@ -65,7 +65,7 @@ $ plog patterns dev -c am-core --level error --exclude-logger 'scripts.*' --from
 }
 ```
 
-## v0.3: trace and changes
+## Trace and changes (M8)
 
 - `plog trace <conn> <txid>`: one ordered timeline across `am-access`, `am-authentication`, `am-core`, `idm-access`, `idm-core`.
 - `plog changes <conn> --from … --to …`: every change in the window across `am-config`, `idm-config` and `environment-access` (ESV writes, restarts, promotions), sorted by time. Each entry: who, when, operation, changed fields, and a computed diff (secrets masked); flags full replaces and duplicates. Optional filters: `--type`, `--object`. On staging and production, `environment-access` is the main source: config there changes only by promotion.
@@ -100,7 +100,7 @@ $ plog changes dev --from 2026-12-15T00:00Z --to 2026-12-16T12:00Z
 }
 ```
 
-## v0.4: live troubleshooting and incident
+## Watch and incident (M9)
 
 | Need (from real use) | Feature |
 |---|---|
@@ -108,7 +108,7 @@ $ plog changes dev --from 2026-12-15T00:00Z --to 2026-12-16T12:00Z
 | "Did test step 3 cause this?" | Markers: `plog mark "<label>"` writes a marker into the stream; analysis commands accept `--between-marks a b`. A test fixture can tail during each test and attach the log summary to failures. |
 | "Tell me when the restart finishes / a login fails" | `--until 'pattern'`, `--until 'FAILED>5/min'`, `--until 'no SUCCESSFUL for 10m'`, `--until 'restart ready'`; exits 0 with the reason and the file. |
 | Several agents and scripts polling the shared 60 requests a minute | One tail, many readers: one `tail`/`watch` per environment writes the file (a lock file names it); others read the file. |
-| Tail misses events (1–3 min lag, slow polls, re-sends): measured in M5, 0.5–2% of a busy 30 s for pctl's tail and plog's ([research](research/tail-late-events.md)) | `--backfill` on exit: after the lag, re-search the session window and add the events tail missed (to a separate file, counted), the overlap fix polling tools use. Waits for v0.4 because of its cost on busy unfiltered sources. |
+| Tail misses events (1–3 min lag, slow polls, re-sends): measured in M5, 0.5–2% of a busy 30 s for pctl's tail and plog's ([research](research/tail-late-events.md)) | `--backfill` on exit: after the lag, re-search the session window and add the events tail missed (to a separate file, counted), the overlap fix polling tools use. Waits for M9 because of its cost on busy unfiltered sources; for log engines, M6's feed is the complete stream. |
 | Logs alone hid an IDM restart loop | A status line next to the logs: restart status, AM/IDM health, the `/monitoring/prometheus/am|idm` metrics the log key can read. |
 | Follow a request live | When a test sends a request, take its transaction id and print its trace as events arrive. |
 
@@ -129,7 +129,6 @@ In the real case behind these numbers, this would have flagged the outage within
 - `plog query "<SQL>" <file>`: SQL over saved JSONL with embedded DuckDB (no server). A native module, so an optional add-on rather than part of the single binary.
 - For people who want to browse a saved or live file: document [lnav](https://lnav.org/) (filters, histograms, follows a growing file) as the local viewer, instead of running ELK.
 - Re-join split large JSON entries (see `split_entries` in [design.md](design.md#search)).
-- `plog ship filebeat|alloy|otel`: print the example shipper configs from [shipping.md](shipping.md).
 - `plog doctor`: auth works, quota left, clock skew, version, skill version.
 - Time helpers: `--around <ts> --span 30m`.
 - A thin, read-only MCP server over the same core, only if a user without a shell appears ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).

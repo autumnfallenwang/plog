@@ -52,7 +52,7 @@ plog/
 │   ├── progress.md         # dated log, newest first
 │   ├── adr/                # 0000-template.md, 0001-… one decision each
 │   ├── background.md       # why plog exists
-│   ├── later-features.md   # v0.2 and later
+│   ├── later-features.md   # after search and tail (M6 on)
 │   ├── shipping.md         # getting logs into Elastic or Loki
 │   └── research/           # research notes
 ├── .github/workflows/      # ci.yml, release.yml

@@ -1,34 +1,39 @@
 # Plan
 
-What the first version of plog includes, the questions still open, and the milestones. Progress against this plan is logged in [progress.md](progress.md).
+What plog includes so far and next, the questions still open, and the milestones, in the order of [ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md). Progress against this plan is logged in [progress.md](progress.md).
 
 **Updated:** 2026-12-21
 
 ---
 
-## First version (v0.1)
+## Scope
 
-### In
+### Built (M3–M5)
 
 - **Profiles:** `conn add | list | show | validate | delete`, kept in `~/.plog/` ([ADR 0005](adr/0005-log-key-required-service-account-optional.md), [ADR 0006](adr/0006-conn-and-token-keep-pctl-format.md)).
 - **Tokens:** `token get | decode | validate`, with `--scopes`.
-- **Search:** explicit window, filters on the tenant, events to a file page by page, one JSON summary, honest truncation, exit codes ([ADR 0007](adr/0007-no-hidden-time-window.md), [ADR 0008](adr/0008-filter-on-the-tenant.md), [ADR 0009](adr/0009-output-contract.md)).
+- **Search:** explicit window, filters on the tenant, the original events to a file page by page, one JSON summary, honest truncation, exit codes ([ADR 0007](adr/0007-no-hidden-time-window.md), [ADR 0008](adr/0008-filter-on-the-tenant.md), [ADR 0009](adr/0009-output-contract.md)).
 - **Tail:** live events to a file, de-duplicated, survives rate limits and network errors.
-- **Skill:** `skills/plog/` and `skill install | show` ([ADR 0013](adr/0013-official-agent-skill.md)).
 - **Help:** one spec per command, `-h` / `-hh` / `-hhh`, `--help --json`, help topics, errors that teach ([ADR 0014](adr/0014-help-system.md)); shared options, exit codes and plog's home folder ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)); time input ([ADR 0018](adr/0018-time-input.md)).
-- **Release:** GitHub Release with per-OS archives, the npm `.tgz`, the skill zip, checksums and install scripts ([ADR 0015](adr/0015-distribution.md)); package `@autumnfallenwang/plog` ([ADR 0017](adr/0017-package-name.md)).
+
+### Next, in order
+
+1. **The feed for log engines (M6):** a complete, resumable stream of the original events for standard shippers, and shipping configs tested end to end with Elasticsearch and Loki ([shipping.md](shipping.md)). plog stays a general-purpose CLI: it runs no backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
+2. **Agent analysis:** `stats` + `patterns` (M7), `trace` + `changes` (M8), `watch` + `incident` (M9) ([later-features.md](later-features.md)).
+3. **The skill** (M10): `skills/plog/` and `skill install | show` ([ADR 0013](adr/0013-official-agent-skill.md)), written once the commands it teaches exist.
+4. **The first release** (M11): GitHub Release with per-OS archives, the npm `.tgz`, the skill zip, checksums and install scripts ([ADR 0015](adr/0015-distribution.md)); package `@autumnfallenwang/plog` ([ADR 0017](adr/0017-package-name.md)). It ships every command built by then.
 
 The full behaviour is in [design.md](design.md).
 
 ### Out (later)
 
-`stats`, `patterns`, `trace`, `changes`, `watch`, `incident`, `query`, `ship`, `doctor` ([later-features.md](later-features.md)); publishing to npm; an MCP server ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).
+`query`, `doctor`, time helpers ([later-features.md](later-features.md)); publishing to npm; an MCP server ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).
 
 ---
 
 ## Decisions
 
-All accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review before M2); see the table in the [README](../README.md#decisions) and [adr/](adr/).
+0001–0019 accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review before M2); 0020 (the order after M5) accepted the same day; see the table in the [README](../README.md#decisions) and [adr/](adr/).
 
 ## Open questions
 
@@ -36,7 +41,11 @@ All accepted 2026-12-21 (0001–0016 with the design, 0017–0019 in the review 
 |---|---|---|
 | Q2 | Codex's project skill path: `.agents/skills` or `.codex/skills` (its docs disagree) | M6 |
 | Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M7 |
-| Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before v0.3 |
+| Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? (seen in Ping's own MCP server, not documented for service accounts) | before M8 |
+| Q11 | How far behind live must the feed stay to be complete? Measured once (dev tenant, am-core): 0.5% of events not yet searchable at once, none after 60 s. Measure on busy sources and other tenants | M6 live check |
+| Q12 | The feed's name and shape (a new command or a `tail` mode), how it resumes after a restart, and how it rotates its files | M6 |
+| Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? One sandbox login found its id in 9 events across am-access, am-authentication, am-core and am-activity, and none in IDM | M8 live check |
+| Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads (log API, promotion, custom-domain and ESV views) | M8 live check |
 | Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M7 |
 | Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M7 |
 
@@ -74,16 +83,39 @@ Built from pctl's search ([what was kept and fixed](research/pctl-log-code.md)),
 
 ### M5: tail ✅
 
-Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in v0.2) and `--echo`, masked by default.
+Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in M7) and `--echo`, masked by default.
 
-### M6: skill ⬜
+### M6: the feed for log engines ⬜
 
-`skills/plog/` (SKILL.md and references, `commands.md` generated), `skill install | show`, skill lint, install tests, the `agents` help topic; tried in Claude Code and Codex.
+A complete, resumable stream of the original events, for any standard shipper into any log engine. Start from pctl's ELK streamer (`services/elk/`) for what an engine needed from it; plog drops its Docker and index management ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
 
-### M7: release v0.1.0 ⬜
+- **Live check first** (Q11): the ingestion lag on busy sources and on more tenants; the requests a search-based feed spends on a busy source against `tail` (pages of 1,000 against tail's up to 15,000); event sizes against common line limits (Loki: 256 KB).
+- **Build** (shape settled in Q12): search behind live by a set lag, overlapping windows, de-duplication, a state file so a restart neither loses nor repeats events, file rotation, and the events on stdout for shippers that read a pipe; the same filters as search. `plog ship filebeat|alloy|otel` prints tested configs; a `shipping` help topic.
+- **Test targets, only for tests:** an Elasticsearch started in Docker (fed by Filebeat and by the OpenTelemetry Collector) and an existing Loki (fed by Grafana Alloy and by OTLP). Check that events arrive once, with timestamps, levels, sources and transaction ids mapped as [shipping.md](shipping.md) says, and survive a feed restart. shipping.md's sketches become tested configs.
+- **Compared** with pctl's ELK streamer on the same window: completeness and duplicates. Tests against the fake tenant: lag, overlap, resume, rotation, rate-limit pacing.
+
+### M7: stats and patterns ⬜
+
+The summary tier ([later-features.md](later-features.md#stats-and-patterns-m7)): `stats` (counts by time bucket and fields, presets such as `logins`, anomalies) and `patterns` (message templates with counts, first and last seen, new against a baseline); both also on a saved file with `--in`, so a feed's or a search's file can be analysed without the API.
+
+- **Live check first:** the fields each preset needs (logins: `AM-TREE-LOGIN-COMPLETED` and its `result`, seen live), and message variety: 2,390 am-core events in 24 h gave 411 crude templates, the top 10 only 36% of the events, so `patterns` needs a real template miner (the Drain approach Elastic and Loki use), not masking alone.
+- **Compared** with Loki's own counting and patterns on the same events in the test Loki.
+
+### M8: trace and changes ⬜
+
+`trace <txid>` (one transaction across AM and IDM sources) and `changes` (config, ESV and restart changes in a window, with diffs, who and when). Start from pctl's `log changes` (`cli/log.py`, `services/log/change_service.py`).
+
+- **Live check first** (Q13, Q14). Known already: a transaction is found with `/payload/transactionId co "<id>"` (`/payload co` matches only text payloads, so idm-core's lines need their own text match); idm-config events carry `before`, `after` and `changedFields`, so diffs are exact; am-config is empty outside dev.
+- **Compared** with pctl's `log changes` on the same window.
+
+### M9: watch and incident ⬜
+
+`watch` (tail with a rolling summary and new-pattern lines), markers, `--until`, `--backfill` for tail's gap ([research](research/tail-late-events.md)), one tail with many readers, and `incident` (one report: outage window, changes and restarts before it, top errors, recovery).
+
+### M10: skill ⬜
+
+`skills/plog/` (SKILL.md and references, `commands.md` generated), `skill install | show`, skill lint, install tests, the `agents` help topic; tried in Claude Code and Codex. It teaches every command built by then, and the rules found on the way (tail to watch, search after the lag for a complete record; filters on the tenant; the shared rate limit).
+
+### M11: first release ⬜
 
 `release.yml`, binaries, install scripts, checksums, CHANGELOG; a first install from the release page on Linux, macOS and Windows.
-
-### Later
-
-v0.2 `stats` + `patterns`; v0.3 `trace` + `changes`; v0.4 `watch` + `incident` ([later-features.md](later-features.md)).
