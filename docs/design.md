@@ -176,6 +176,33 @@ A complete copy of the tenant's events for a log engine ([ADR 0021](adr/0021-fee
 
 `plog ship filebeat|alloy|otel [--path <glob>] [--env <name>]` prints a shipper config for the feed's files, tested end to end in M6 ([shipping.md](shipping.md)): Filebeat into Elasticsearch, Grafana Alloy into Loki, the OpenTelemetry Collector into either. Each maps text payloads apart from JSON ones (an Elasticsearch field can't be both an object and a string) and gives each event a fingerprint id, so an event shipped twice is stored once.
 
+### stats
+
+```
+plog stats (<name> | --in <path>) (--preset <name> | -c <source[,source]>)
+           (--since <dur> | --from <ts> --to <ts>) [--by <dur>] [--group <field,…>] [--top 10]
+           [-q ...] [--txid ...] [--level ...] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+```
+
+Counts events by time bucket and fields, and says what stands out ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)).
+- **Input:** a profile (events are fetched as `search` does, into `<out>/events.jsonl`) or `--in` with a saved file or a folder of `.jsonl` files (no request; a window is then optional). With `--in`, plog applies the filters itself, with the tenant's rules; both gave the same counts for 25 filters, live.
+- **Presets:** `logins` (journeys completed, by result), `idm-traffic`, `esv-writes`, `restarts`, and the user's own in `<home>/presets.yaml` (`plog help presets`). `-q` adds to a preset's filter; `-c` and `--group` replace its sources and fields.
+- **Buckets** start on whole UTC units; without `--by` plog picks a length that gives at most 48. stdout shows the last 48 and the `--top` groups, the rest added up as `(other)`; `stats.json` has all.
+- **`anomalies`:** `no_good_result` (no SUCCESSFUL for 10 minutes or more while others came, more in a row than the window's success rate explains), `spike`, `silence`.
+- **`next`:** the `patterns` command around the first anomaly.
+
+### patterns
+
+```
+plog patterns (<name> -c <source[,source]> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
+              [--baseline <dur or file>] [--exclude-logger <list>] [--top 10] [the options of stats]
+```
+
+Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): each with its count, source, level, logger, root cause, first and last time, and a transaction id to follow.
+- Ids, numbers, hosts, times and tokens are masked, JSON in a message becomes its key names, and similar messages of one logger merge, the differing words shown as `<*>`. Two messages that name different exceptions never merge.
+- An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status).
+- `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`.
+
 ### skill
 
 ```
@@ -210,14 +237,14 @@ plog keeps the same flags (familiar to anyone who uses frodo) and puts examples 
 | Flag | Shows | Who it's for |
 |---|---|---|
 | `-h`, `--help` | everything about **this command**: usage, description, its own options, examples (3+), output, exit codes, notes, see also | the default; enough to use the command correctly |
-| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). `--mask` and `--fields` join them in M7 | when changing defaults that apply to every command |
+| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). The analysis commands mask what they print; `--no-mask` is their own option | when changing defaults that apply to every command |
 | `-hhh`, `--help-all` | `-hh` plus **environment variables** with their precedence (`PLOG_HOME` … "overridden by `--home`"; `PLOG_<NAME>_LOG_API_SECRET` … "used instead of the profile's value"), the full output field reference, and every example | complete reference, also what `--help --json` returns |
 
 A command that needs only a log key, only a service account, or both says so on one line (like frodo's "Deployment:" line), for example `Needs: log API key`.
 
 ### `plog --help` (root)
 
-- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`).
+- One line per command, grouped: **Setup** (`conn`, `token`, `skill`), **Logs** (`search`, `tail`, `feed`, `ship`), **Analysis** (`stats`, `patterns`, and what M8 and M9 add).
 - **Start here:** the three commands a new user runs (`conn add`, `conn validate`, `search … --since 30m`).
 - **Topics:** the `plog help <topic>` list. Version, config path, and where the skill is installed (if it is).
 
@@ -338,7 +365,7 @@ skills/plog/
 
 `SKILL.md` content outline:
 1. **When to use:** any question about what happened in a PAIC tenant (errors, failed logins, config changes, restarts), before guessing from code.
-2. **Core workflow:** pick a window and sources → filter on the tenant (`--level`, `-q`, `--txid`) → `search` to a file → read the JSON summary → query the file (jq / later `stats`, `patterns`) → narrow and repeat. Never print raw events into the conversation.
+2. **Core workflow:** pick a window and sources → filter on the tenant (`--level`, `-q`, `--txid`) → `search` to a file → read the JSON summary → query the file (`stats --in`, `patterns --in`, or jq) → narrow and repeat. Never print raw events into the conversation.
 3. **Live tests:** start `tail -o file` in the background before the test, slice the file afterwards; wait 3 minutes for late events.
 4. **Rules:** plog is read-only; never echo secrets or raw payloads (they hold tokens and personal data); check `truncated`, `covered` and `warnings` before concluding "nothing happened" (a `recent_window` warning on a `--since` search is expected); share the 60 requests/min (one tail per environment).
 5. **Pointers:** to the four reference files.
@@ -355,7 +382,7 @@ The order is [plan.md](plan.md#milestones)'s ([ADR 0020](adr/0020-engine-feed-an
 |---|---|---|
 | M3–M5 (built) | `conn`, `token`, `search`, `tail` | correct, agent-safe basics |
 | M6 | the feed for log engines: a complete, resumable stream of the original events for standard shippers; shipping configs tested end to end; `plog ship` | log engines need every event, and tail misses some ([research](research/tail-late-events.md)) |
-| M7 | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
+| M7 (built) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
 | M8 | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
 | M9 | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
 | M10 | the official skill | written once the commands it teaches exist |

@@ -1,6 +1,6 @@
 plog skill install: install the bundled agent skill for Claude Code or Codex
 Needs: nothing
-Status: not built yet (milestone M6)
+Status: not built yet (milestone M10)
 
 USAGE
   plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]

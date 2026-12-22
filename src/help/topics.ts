@@ -187,7 +187,12 @@ tail endpoint sends twice, byte for byte, is written once and counted in duplica
 
 Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
 credentials, token, secret and password fields, Authorization and Cookie values, emails);
---no-mask shows them as returned. The files are never masked.`;
+--no-mask shows them as returned. The files are never masked.
+
+stats and patterns print the same fields about what was read (window, filters, events, truncated,
+covered, warnings), then their result, next (commands worth running next) and files. What they
+print from events is masked the same way. The warning unreadable_lines counts lines of an --in
+file that aren't events.`;
 
 const rateLimits = `The log API allows 60 requests a minute per environment, and every reader of that environment
 shares them: plog, pctl, frodo, scripts, the admin console, other people. It is a rolling
@@ -227,6 +232,35 @@ EXAMPLES
   plog ship alloy --path '/var/lib/plog/prod/feed-*.jsonl' --env prod --loki http://loki:3100
   plog ship es-template > logs-paic.json`;
 
+const presets = `A preset is what to count for a usual question: the sources, a filter for the tenant, and the
+fields to group by. Use one with plog stats <conn> --preset <name>; -q adds to its filter, and
+-c or --group replace its sources or fields.
+
+  logins       journeys completed, by result. Counts AM-TREE-LOGIN-COMPLETED: people's logins.
+               AM-LOGIN-COMPLETED would mostly count service accounts and agents, which keep
+               succeeding while nobody can log in. By journey: --group result,entries/info/treeName
+  idm-traffic  IDM's REST calls, by method and status. Scheduled tasks, most of idm-access, are
+               left out.
+  esv-writes   changes to ESV variables and secrets, by method and status.
+  restarts     POST /environment/startup: a restart someone asked for, which applies ESV changes.
+
+YOUR OWN
+Presets in <plog's folder>/presets.yaml are added to these; the same name replaces one:
+
+  presets:
+    token-requests:
+      description: OAuth token requests, by result
+      sources: am-access
+      query: /payload/http/request/path co "access_token"
+      group: response/status, response/statusCode
+      good: SUCCESSFUL
+
+sources and group are needed. good is the value of the first group field that means "it works":
+a stretch without it, while others keep coming, is reported as an anomaly.
+
+A preset's filter matches JSON fields, so it misses the rare large event the tenant stored as two
+text entries (see: plog help filters).`;
+
 /** `plog help <topic>`. A topic is written in the milestone that builds what it describes. */
 export const topics: readonly TopicSpec[] = [
   {
@@ -256,6 +290,11 @@ export const topics: readonly TopicSpec[] = [
     body: rateLimits,
   },
   {
+    name: "presets",
+    summary: "what plog stats --preset counts, and how to add your own",
+    body: presets,
+  },
+  {
     name: "shipping",
     summary: "getting plog feed's events into Elasticsearch, Loki or another log engine",
     body: shipping,
@@ -268,7 +307,7 @@ export const topics: readonly TopicSpec[] = [
   {
     name: "agents",
     summary: "how coding agents should use plog, and plog skill install",
-    milestone: "M6",
+    milestone: "M10",
   },
 ];
 

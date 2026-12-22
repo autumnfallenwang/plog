@@ -5,18 +5,22 @@ USAGE
   plog <command> [options]
 
 SETUP
-  conn    connection profiles: tenant URL, log API key, optional service account
-  token   service-account access tokens
-  skill   the agent skill that ships with plog, for Claude Code and Codex [not built yet: M6]
+  conn      connection profiles: tenant URL, log API key, optional service account
+  token     service-account access tokens
+  skill     the agent skill that ships with plog, for Claude Code and Codex [not built yet: M10]
 
 LOGS
-  search  fetch matching log events to a file and print a JSON summary
-  tail    stream live log events to a file, de-duplicated
-  feed    a complete, resumable stream of the original events, for log engines
-  ship    print a tested shipper config for plog feed's files
+  search    fetch matching log events to a file and print a JSON summary
+  tail      stream live log events to a file, de-duplicated
+  feed      a complete, resumable stream of the original events, for log engines
+  ship      print a tested shipper config for plog feed's files
+
+ANALYSIS
+  stats     count events by time and fields, and point out what stands out
+  patterns  reduce messages to patterns, count them, and find the new ones
 
 HELP
-  help    explain a topic or a command
+  help      explain a topic or a command
 
 START HERE
   plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
@@ -30,9 +34,10 @@ TOPICS (plog help <topic>)
   output       the JSON summary field by field, the files, masking
   exit-codes   what each exit code means and what to do
   rate-limits  the 60 requests a minute every reader shares; pacing; one tail
+  presets      what plog stats --preset counts, and how to add your own
   shipping     getting plog feed's events into Elasticsearch, Loki or another log engine
   config       plog's folder, profiles, secret variables, log key vs service account
-  agents       how coding agents should use plog, and plog skill install [not written yet: M6]
+  agents       how coding agents should use plog, and plog skill install [not written yet: M10]
 
 HELP LEVELS
   plog <command> -h             the command: usage, options, examples, output, exit codes, notes

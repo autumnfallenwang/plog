@@ -120,12 +120,13 @@ export interface Window {
  */
 export function resolveWindow(input: WindowInput, now: Date, base: string): Window {
   const { since, from, to } = input;
+  const command = base.match(/^plog (\S+)/)?.[1] ?? "search";
   const hourAgo = utc(new Date(Math.floor((now.getTime() - HOUR_MS) / MINUTE_MS) * MINUTE_MS));
   const nowText = utc(new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS));
   if (since === undefined && from === undefined && to === undefined) {
     throw new UsageError({
-      message: "search needs a time window.",
-      why: "plog never assumes one, so a search can't silently cover the wrong period.",
+      message: `${command} needs a time window.`,
+      why: "plog never assumes one, so a result can't silently cover the wrong period.",
       tries: [`${base} --since 30m`, `${base} --from ${hourAgo} --to ${nowText}`],
     });
   }

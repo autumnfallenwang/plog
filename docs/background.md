@@ -86,8 +86,8 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | v0.1 (M6) |
 | Installed tool and skill versions drifted | `plog skill install` refuses mismatches; `-v` warns ([design](design.md#skill)) | v0.1 (M6) |
 | Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
-| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default | v0.1; `--mask`/`--fields` M7 |
-| Raw lines too many for a model | `stats`, `patterns` ([later features](later-features.md#stats-and-patterns-m7)) | M7 |
+| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default; the analysis commands mask what they print | v0.1, M7 |
+| Raw lines too many for a model | `stats`, `patterns` ([design](design.md#stats)): 20,000 idm-core events (two minutes) become 10 patterns, live | M7 |
 | One request across AM and IDM needs several searches | `-c` takes a list (v0.1); `trace <txid>` | v0.1 / M8 |
 | `log changes` needs a name, misses `authentication` and ESVs, no diff | `changes` over a window with diffs, full-replace flags | M8 |
 | Logs show ids, not names | `--resolve-users` with the optional service account ([ADR 0005](adr/0005-log-key-required-service-account-optional.md)) | M8 |

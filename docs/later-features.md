@@ -1,6 +1,6 @@
 # Later features (M6 and after)
 
-**Updated:** 2026-12-21
+**Updated:** 2026-12-22
 
 What comes after `search` and `tail` ([design.md](design.md)), in the order of [plan.md](plan.md#milestones) ([ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md)): first the feed for log engines (M6, [shipping.md](shipping.md)), then the analysis commands below. Each milestone is used in real work before the next one starts. Commands and options here are proposals; their final form is decided when they are built.
 
@@ -26,44 +26,9 @@ Rules for every command (same as v1, [ADR 0009](adr/0009-output-contract.md)):
 
 Every analysis command also takes `--in <file>`, to analyze a saved file without calling the API ("fetch once, analyze many"; the 60 requests a minute are shared).
 
-## Stats and patterns (M7)
+## Stats and patterns (M7): built
 
-- `plog stats <conn> (--preset <name> | -c … [-q …]) --from … --to … --by 1h --group <field,…>`: counts by time bucket and fields; flags anomalies (for example an hour with failures and no successes).
-- `plog patterns <conn> -c … --level error …`: messages reduced to templates (numbers, ids, emails, tokens masked), with counts, first and last seen, a sample transaction id, and new-vs-baseline when a baseline window is given.
-- Presets for PAIC knowledge, kept in YAML so users can add their own: `logins` (journey results), `idm-traffic`, `restarts`, `esv-writes`.
-- `--fields` to keep only the fields that matter, `--mask` on by default for anything printed.
-
-Example (numbers from a real investigation, names changed):
-
-```
-$ plog stats dev --preset logins --from 2026-12-15T05:00Z --to 2026-12-18T05:00Z --by 1h --group result
-{
-  "events": 2418, "file": "plog-out/dev-stats-…/events.jsonl", "truncated": false,
-  "buckets": {"2026-12-16T10": {"SUCCESSFUL": 60, "FAILED": 21},
-              "2026-12-16T11": {"SUCCESSFUL": 7,  "FAILED": 47},
-              "2026-12-16T12": {"SUCCESSFUL": 0,  "FAILED": 24},
-              "2026-12-16T13": {"SUCCESSFUL": 0,  "FAILED": 8},
-              "2026-12-16T14": {"SUCCESSFUL": 63, "FAILED": 28}, "...": "67 more hours in the file"},
-  "anomalies": ["2026-12-16 11:12:12 → 14:06:56: no SUCCESSFUL for 2h55m"],
-  "next": ["plog patterns dev -c am-core --level error --from 2026-12-16T11:05Z --to 2026-12-16T11:30Z",
-           "plog changes dev --from 2026-12-15T00:00Z --to 2026-12-16T11:15Z"]
-}
-```
-
-```
-$ plog patterns dev -c am-core --level error --exclude-logger 'scripts.*' --from 2026-12-16T11:05Z --to 2026-12-16T11:30Z
-{
-  "events": 97, "patterns": 5, "file": "plog-out/dev-patterns-…/events.jsonl",
-  "top": [
-    {"count": 14, "logger": "ThreadPoolScriptEvaluator", "template": "Script '<name>' terminated with exception: java.net.ConnectException: Connection refused",
-     "first": "11:15:36", "sample_txid": "00-5aeb…"},
-    {"count": 3, "logger": "AuthTreeExecutor", "template": "Node processing failed: NullPointerException … Tree$Link.destinationNodeId()",
-     "first": "11:14:38", "sample_txid": "00-9352…"}
-  ],
-  "vs_baseline": "10:40–11:05: 4 events, 1 pattern → 'Connection refused' and the NPE are new",
-  "next": ["plog trace dev 00-9352…"]
-}
-```
+`plog stats` and `plog patterns`: see [design.md](design.md#stats) and [ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md).
 
 ## Trace and changes (M8)
 

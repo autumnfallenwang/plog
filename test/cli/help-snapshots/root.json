@@ -799,7 +799,7 @@
       "command": "plog skill install",
       "summary": "install the bundled agent skill for Claude Code or Codex",
       "description": "Copies the skill that ships with this plog version into the agent's skills folder. The skill carries plog's version, so the two never drift apart.",
-      "status": "not built yet (milestone M6)",
+      "status": "not built yet (milestone M10)",
       "needs": "nothing",
       "usage": "plog skill install [--for claude|codex|both] [--scope user|project] [--link] [--force]",
       "arguments": [],
@@ -917,7 +917,7 @@
       "command": "plog skill show",
       "summary": "print the bundled skill, or where it is",
       "description": null,
-      "status": "not built yet (milestone M6)",
+      "status": "not built yet (milestone M10)",
       "needs": "nothing",
       "usage": "plog skill show [--path]",
       "arguments": [],
@@ -1954,6 +1954,722 @@
       ]
     },
     {
+      "command": "plog stats",
+      "summary": "count events by time and fields, and point out what stands out",
+      "description": "Answers \"how many, when, with what result\" without printing events: a table of counts per time bucket, the largest groups, and anomalies such as a stretch without one successful login. The events themselves go to a file.",
+      "status": "built",
+      "needs": "log API key (nothing with --in)",
+      "usage": "plog stats (<conn> | --in <path>) (--preset <name> | -c <source[,source]>) (--since <dur> | --from <ts> --to <ts>) [--by <dur>] [--group <field,…>] [-q <filter>]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key; leave it out with --in.",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "--preset <name>",
+          "short": null,
+          "long": "--preset",
+          "value": "name",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Sources, filter and fields for a usual question: logins, idm-traffic, esv-writes, restarts, or your own (see: plog help presets)."
+        },
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": "the preset's sources",
+          "required": "unless --preset or --in",
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "--in <path>",
+          "short": null,
+          "long": "--in",
+          "value": "path",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Read a saved file (or a folder of .jsonl files) from search, tail or feed instead of a tenant; no request is made."
+        },
+        {
+          "flags": "--since <dur>",
+          "short": null,
+          "long": "--since",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "with --in, the whole file",
+          "required": "one of --since or --from with --to, unless --in",
+          "tenantSide": false,
+          "description": "Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d)."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --to, unless --since",
+          "tenantSide": false,
+          "description": "Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z."
+        },
+        {
+          "flags": "--to <ts>",
+          "short": null,
+          "long": "--to",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --from, unless --since",
+          "tenantSide": false,
+          "description": "Window end, the same format; at most a minute in the future."
+        },
+        {
+          "flags": "--by <dur>",
+          "short": null,
+          "long": "--by",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "chosen so the window has at most 48",
+          "required": false,
+          "tenantSide": false,
+          "description": "Length of a time bucket: 5m, 1h, 1d. Buckets start on whole UTC units."
+        },
+        {
+          "flags": "--group <list>",
+          "short": null,
+          "long": "--group",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": "the preset's fields, or source",
+          "required": false,
+          "tenantSide": false,
+          "description": "Fields to count by, comma-separated, named as in filters without /payload/: result, response/status, entries/info/treeName; also source and level."
+        },
+        {
+          "flags": "--top <n>",
+          "short": null,
+          "long": "--top",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": 10,
+          "required": false,
+          "tenantSide": false,
+          "description": "Groups to show; the rest are added up as (other)."
+        },
+        {
+          "flags": "-q, --query <filter>",
+          "short": "-q",
+          "long": "--query",
+          "value": "filter",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters)."
+        },
+        {
+          "flags": "--txid <id>",
+          "short": null,
+          "long": "--txid",
+          "value": "id",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "Only events of this transaction."
+        },
+        {
+          "flags": "--level <name>",
+          "short": null,
+          "long": "--level",
+          "value": "name",
+          "type": "choice",
+          "choices": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "all"
+          ],
+          "default": "all",
+          "required": false,
+          "tenantSide": true,
+          "description": "Keep this level and the more severe ones: warn keeps warnings and errors."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-stats-<UTC time>/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for events.jsonl and stats.json."
+        },
+        {
+          "flags": "--max-events <n>",
+          "short": null,
+          "long": "--max-events",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": "no cap",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after n events; the summary then says \"truncated\"."
+        },
+        {
+          "flags": "--no-mask",
+          "short": null,
+          "long": "--no-mask",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+        },
+        {
+          "flags": "--strict",
+          "short": null,
+          "long": "--strict",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Exit 5 instead of 0 when the result is truncated."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Did logins work today, and when did they not?",
+          "cmd": "plog stats prod --preset logins --since 24h"
+        },
+        {
+          "comment": "Failed journeys by name, per hour",
+          "cmd": "plog stats prod --preset logins --since 3d --by 1h --group result,entries/info/treeName"
+        },
+        {
+          "comment": "A saved file: which levels, without asking the tenant again",
+          "cmd": "plog stats --in plog-out/prod-search-20261216T120000Z --group source,level"
+        },
+        {
+          "comment": "Status codes of one OAuth path",
+          "cmd": "plog stats dev -c am-access --since 2h -q '/payload/http/request/path co \"access_token\"' --group response/statusCode"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: groups, buckets, anomalies, next (a screen at most)",
+        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket",
+        "fields": [
+          {
+            "name": "command, conn or in, sources",
+            "description": "what was read"
+          },
+          {
+            "name": "window",
+            "description": "{from, to}, UTC; null for a whole file"
+          },
+          {
+            "name": "filters",
+            "description": "{query, txid, level}: query is the whole filter used"
+          },
+          {
+            "name": "events",
+            "description": "events read"
+          },
+          {
+            "name": "requests, rate_limit_waits",
+            "description": "what it cost (not with --in)"
+          },
+          {
+            "name": "truncated, reason",
+            "description": "true, and why, if the run stopped early"
+          },
+          {
+            "name": "covered",
+            "description": "{first, last}: timestamps of the first and last event read"
+          },
+          {
+            "name": "warnings",
+            "description": "as in search, and unreadable_lines (see: plog help output)"
+          },
+          {
+            "name": "group, by",
+            "description": "the fields counted by, and the bucket length"
+          },
+          {
+            "name": "groups",
+            "description": "{value: count}, largest first; several fields join as a | b"
+          },
+          {
+            "name": "buckets",
+            "description": "{start: {value: count}}, UTC; {} is a bucket without events"
+          },
+          {
+            "name": "earlier_buckets",
+            "description": "how many buckets only stats.json has (over 48)"
+          },
+          {
+            "name": "anomalies",
+            "description": "{kind, from, to, message}; kind is no_good_result, spike or silence (see NOTES)"
+          },
+          {
+            "name": "undated",
+            "description": "events without a readable timestamp, if any"
+          },
+          {
+            "name": "next",
+            "description": "commands worth running next, with the window filled in"
+          },
+          {
+            "name": "files",
+            "description": "{events, stats}"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "done (also when 0 events or truncated)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the output can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile, no such file"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "API error after retries (events so far are in the file)"
+        },
+        {
+          "code": 5,
+          "meaning": "truncated (with --strict)",
+          "when": "truncated, with --strict"
+        }
+      ],
+      "notes": [
+        "no_good_result: 10 minutes or more without a SUCCESSFUL (or the preset's good value) while at least 3 other results came, more in a row than the window's own success rate explains. Service accounts are left out of the logins preset, so they can't hide an outage.",
+        "spike: a bucket with 10 or more, at least 4 times its group's median and 3 times the busiest tenth of the others. silence: buckets without events where there usually are 5 or more. Both need 6 whole buckets.",
+        "An event without a field counts as (none).",
+        "With --in, plog applies -c, -q, --level and the window itself, with the tenant's rules."
+      ],
+      "seeAlso": [
+        "plog patterns",
+        "plog search",
+        "plog help presets",
+        "plog help filters"
+      ]
+    },
+    {
+      "command": "plog patterns",
+      "summary": "reduce messages to patterns, count them, and find the new ones",
+      "description": "Answers \"which kinds of messages are these, and what is new\": messages that differ only in ids, numbers and names become one pattern with a count, first and last time, and a transaction id to follow. With --baseline, patterns that weren't there before are marked.",
+      "status": "built",
+      "needs": "log API key (nothing with --in)",
+      "usage": "plog patterns (<conn> -c <source[,source]> | --in <path>) (--since <dur> | --from <ts> --to <ts>) [--level <name>] [--baseline <span>] [--exclude-logger <list>]",
+      "arguments": [
+        {
+          "name": "conn",
+          "description": "Connection profile with a log API key; leave it out with --in.",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "flags": "-c, --source <list>",
+          "short": "-c",
+          "long": "--source",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": "with --in, every source in the file",
+          "required": "unless --in",
+          "tenantSide": false,
+          "description": "Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list."
+        },
+        {
+          "flags": "--in <path>",
+          "short": null,
+          "long": "--in",
+          "value": "path",
+          "type": "path",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Read a saved file (or a folder of .jsonl files) from search, tail or feed instead of a tenant; no request is made."
+        },
+        {
+          "flags": "--since <dur>",
+          "short": null,
+          "long": "--since",
+          "value": "dur",
+          "type": "duration",
+          "choices": null,
+          "default": "with --in, the whole file",
+          "required": "one of --since or --from with --to, unless --in",
+          "tenantSide": false,
+          "description": "Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d)."
+        },
+        {
+          "flags": "--from <ts>",
+          "short": null,
+          "long": "--from",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --to, unless --since",
+          "tenantSide": false,
+          "description": "Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z."
+        },
+        {
+          "flags": "--to <ts>",
+          "short": null,
+          "long": "--to",
+          "value": "ts",
+          "type": "timestamp",
+          "choices": null,
+          "default": null,
+          "required": "with --from, unless --since",
+          "tenantSide": false,
+          "description": "Window end, the same format; at most a minute in the future."
+        },
+        {
+          "flags": "--baseline <span>",
+          "short": null,
+          "long": "--baseline",
+          "value": "span",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Compare with the time just before the window (a duration: 1h, 1d) or with a saved file (a path); patterns it doesn't have are marked new."
+        },
+        {
+          "flags": "--exclude-logger <list>",
+          "short": null,
+          "long": "--exclude-logger",
+          "value": "list",
+          "type": "list",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Leave out these loggers, comma-separated; * matches anything (scripts.*)."
+        },
+        {
+          "flags": "--top <n>",
+          "short": null,
+          "long": "--top",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": 10,
+          "required": false,
+          "tenantSide": false,
+          "description": "Patterns to show, most frequent first; patterns.json has all of them."
+        },
+        {
+          "flags": "-q, --query <filter>",
+          "short": "-q",
+          "long": "--query",
+          "value": "filter",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters)."
+        },
+        {
+          "flags": "--txid <id>",
+          "short": null,
+          "long": "--txid",
+          "value": "id",
+          "type": "string",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": true,
+          "description": "Only events of this transaction."
+        },
+        {
+          "flags": "--level <name>",
+          "short": null,
+          "long": "--level",
+          "value": "name",
+          "type": "choice",
+          "choices": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "all"
+          ],
+          "default": "all",
+          "required": false,
+          "tenantSide": true,
+          "description": "Keep this level and the more severe ones: warn keeps warnings and errors."
+        },
+        {
+          "flags": "-o, --out <dir>",
+          "short": "-o",
+          "long": "--out",
+          "value": "dir",
+          "type": "path",
+          "choices": null,
+          "default": "./plog-out/<conn>-patterns-<UTC time>/",
+          "required": false,
+          "tenantSide": false,
+          "description": "Folder for events.jsonl and patterns.json."
+        },
+        {
+          "flags": "--max-events <n>",
+          "short": null,
+          "long": "--max-events",
+          "value": "n",
+          "type": "integer",
+          "choices": null,
+          "default": "no cap",
+          "required": false,
+          "tenantSide": false,
+          "description": "Stop after n events; the summary then says \"truncated\"."
+        },
+        {
+          "flags": "--no-mask",
+          "short": null,
+          "long": "--no-mask",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+        },
+        {
+          "flags": "--strict",
+          "short": null,
+          "long": "--strict",
+          "value": null,
+          "type": "boolean",
+          "choices": null,
+          "default": null,
+          "required": false,
+          "tenantSide": false,
+          "description": "Exit 5 instead of 0 when the result is truncated."
+        }
+      ],
+      "environment": [
+        {
+          "name": "PLOG_<NAME>_LOG_API_SECRET",
+          "description": "Log API secret for profile <NAME> (upper case, - becomes _: profile my-dev → PLOG_MY_DEV_LOG_API_SECRET).",
+          "precedence": "Used instead of the secret in the profile file."
+        },
+        {
+          "name": "PLOG_HOME",
+          "description": "plog's folder (default ~/.plog).",
+          "precedence": "Overridden by --home."
+        }
+      ],
+      "examples": [
+        {
+          "comment": "Which errors does am-core have, and how many of each?",
+          "cmd": "plog patterns prod -c am-core --level error --since 1h"
+        },
+        {
+          "comment": "What is new since the hour before an outage?",
+          "cmd": "plog patterns prod -c am-core --level warn --from 2026-12-16T11:05:00Z --to 2026-12-16T11:30:00Z --baseline 1h"
+        },
+        {
+          "comment": "A saved file, compared with yesterday's, without journey scripts",
+          "cmd": "plog patterns --in today.jsonl --baseline yesterday.jsonl --exclude-logger 'scripts.*'"
+        },
+        {
+          "comment": "Which requests fail in AM, by path and status",
+          "cmd": "plog patterns dev -c am-access --since 1h -q '/payload/response/status eq \"FAILED\"'"
+        }
+      ],
+      "output": {
+        "stdout": "one JSON summary: the top patterns, the new ones, next (a screen at most)",
+        "files": "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern",
+        "fields": [
+          {
+            "name": "command, conn or in, sources",
+            "description": "what was read"
+          },
+          {
+            "name": "window",
+            "description": "{from, to}, UTC; null for a whole file"
+          },
+          {
+            "name": "filters",
+            "description": "{query, txid, level}: query is the whole filter used"
+          },
+          {
+            "name": "events",
+            "description": "events read"
+          },
+          {
+            "name": "requests, rate_limit_waits",
+            "description": "what it cost (not with --in)"
+          },
+          {
+            "name": "truncated, reason",
+            "description": "true, and why, if the run stopped early"
+          },
+          {
+            "name": "covered",
+            "description": "{first, last}: timestamps of the first and last event read"
+          },
+          {
+            "name": "warnings",
+            "description": "as in search, and unreadable_lines (see: plog help output)"
+          },
+          {
+            "name": "messages",
+            "description": "messages counted; idm-core writes one as several events"
+          },
+          {
+            "name": "left_out",
+            "description": "with --exclude-logger, messages it left out"
+          },
+          {
+            "name": "patterns",
+            "description": "how many different patterns there are"
+          },
+          {
+            "name": "not_grouped",
+            "description": "messages after the first 5,000 patterns that fit none"
+          },
+          {
+            "name": "vs_baseline",
+            "description": "{from, to, file, messages, new, gone}: gone counts baseline patterns not seen in the window"
+          },
+          {
+            "name": "top_covers",
+            "description": "the share of messages the top list accounts for"
+          },
+          {
+            "name": "top",
+            "description": "{count, baseline, new, source, level, logger, template, cause, first, last, txid}"
+          },
+          {
+            "name": "also_new",
+            "description": "new patterns too rare for the top list"
+          },
+          {
+            "name": "next",
+            "description": "commands worth running next, with the window filled in"
+          },
+          {
+            "name": "files",
+            "description": "{events, patterns}"
+          }
+        ]
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done",
+          "when": "done (also when 0 events or truncated)"
+        },
+        {
+          "code": 1,
+          "meaning": "other failure",
+          "when": "other failure, for example the output can't be written"
+        },
+        {
+          "code": 2,
+          "meaning": "usage error",
+          "when": "usage: bad options, unknown profile or source, no log key in the profile, no such file"
+        },
+        {
+          "code": 3,
+          "meaning": "authentication error",
+          "when": "the tenant refused the log key"
+        },
+        {
+          "code": 4,
+          "meaning": "API error after retries",
+          "when": "API error after retries (events so far are in the file)"
+        },
+        {
+          "code": 5,
+          "meaning": "truncated (with --strict)",
+          "when": "truncated, with --strict"
+        }
+      ],
+      "notes": [
+        "In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
+        "cause is the root of the exception (the last \"Caused by:\"), the commonest one if they differ.",
+        "Audit and access events have no message, so plog describes them: the journey and result, or the request and status.",
+        "idm-core with --level: the tenant then leaves out the header line that names the logger, so those patterns have none."
+      ],
+      "seeAlso": [
+        "plog stats",
+        "plog search",
+        "plog help filters",
+        "plog help output"
+      ]
+    },
+    {
       "command": "plog help",
       "summary": "explain a topic or a command",
       "description": null,
@@ -1963,7 +2679,7 @@
       "arguments": [
         {
           "name": "topic",
-          "description": "A topic (sources, filters, time, output, exit-codes, rate-limits, shipping, config, agents) or a command (search, conn add, …). Without one: every command and topic.",
+          "description": "A topic (sources, filters, time, output, exit-codes, rate-limits, presets, shipping, config, agents) or a command (search, conn add, …). Without one: every command and topic.",
           "required": false,
           "variadic": true
         }
@@ -2186,6 +2902,11 @@
       "status": "written"
     },
     {
+      "name": "presets",
+      "summary": "what plog stats --preset counts, and how to add your own",
+      "status": "written"
+    },
+    {
       "name": "shipping",
       "summary": "getting plog feed's events into Elasticsearch, Loki or another log engine",
       "status": "written"
@@ -2198,7 +2919,7 @@
     {
       "name": "agents",
       "summary": "how coding agents should use plog, and plog skill install",
-      "status": "not written yet (milestone M6)"
+      "status": "not written yet (milestone M10)"
     }
   ]
 }

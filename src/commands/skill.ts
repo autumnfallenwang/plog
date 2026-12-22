@@ -66,7 +66,7 @@ const install: CommandSpec = {
     "Any plog command run with -v warns when an installed skill's version differs from plog's.",
   ],
   seeAlso: ["plog skill show", "plog help agents"],
-  milestone: "M6",
+  milestone: "M10",
 };
 
 const show: CommandSpec = {
@@ -95,7 +95,7 @@ const show: CommandSpec = {
     [ExitCode.Usage, "usage: bad options"],
   ],
   seeAlso: ["plog skill install", "plog help agents"],
-  milestone: "M6",
+  milestone: "M10",
 };
 
 export const skillGroup: GroupSpec = {

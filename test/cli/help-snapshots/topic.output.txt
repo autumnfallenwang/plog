@@ -27,3 +27,8 @@ tail endpoint sends twice, byte for byte, is written once and counted in duplica
 Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
 credentials, token, secret and password fields, Authorization and Cookie values, emails);
 --no-mask shows them as returned. The files are never masked.
+
+stats and patterns print the same fields about what was read (window, filters, events, truncated,
+covered, warnings), then their result, next (commands worth running next) and files. What they
+print from events is masked the same way. The warning unreadable_lines counts lines of an --in
+file that aren't events.

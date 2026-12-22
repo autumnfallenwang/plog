@@ -36,6 +36,7 @@ describe("every help example runs with the real parser", () => {
     if (spec.path[0] === "help") return; // prints help, parses nothing
     expect(parsedFor).toBe(spec);
     const profile = spec.args[0]?.name === "conn" || spec.args[0]?.name === "name";
-    if (profile) expect(GENERIC_PROFILES).toContain(args[0]);
+    // The analysis commands read a saved file instead of a profile with --in.
+    if (profile && !cmd.includes(" --in ")) expect(GENERIC_PROFILES).toContain(args[0]);
   });
 });

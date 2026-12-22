@@ -1,24 +1,16 @@
 import { join } from "node:path";
 import { describeHome, findProfile, openHome, readProfiles } from "../core/config";
 import { needLogKey, platformOf } from "../core/credentials";
-import { ApiError, ExitCode, PlogError, UsageError } from "../core/exit";
-import {
-  checkQuery,
-  combine,
-  firstValue,
-  type Level,
-  levelFilter,
-  onlyTextMatch,
-  TEXT_SOURCES,
-  usesFieldPath,
-} from "../core/filters";
+import { ExitCode, PlogError, UsageError } from "../core/exit";
+import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
 import { printJson } from "../core/io";
-import { checkSources, type LogApiTarget, readLogs } from "../core/logapi";
-import { isNoise, loadNoise } from "../core/noise";
-import { clampToRetention, LAG_MS, local, resolveWindow, splitWindow, utc } from "../core/time";
+import { checkSources, type LogApiTarget } from "../core/logapi";
+import { loadNoise } from "../core/noise";
+import { clampToRetention, local, resolveWindow, splitWindow, utc } from "../core/time";
 import type { RunContext } from "../help/spec";
-import { compact, EventFile, isFragment, parseSources, resolvePath, word } from "./log-run";
+import { type Fetched, fetchEvents, wholeNumber, windowWarnings } from "./fetch";
+import { compact, EventFile, parseSources, resolvePath, word } from "./log-run";
 
 /**
  * plog search: pctl's search (cli/log.py, services/conn/log_service.py, fetch_historical_logs)
@@ -43,12 +35,6 @@ interface SearchOptions {
   strict?: boolean;
 }
 
-interface Warning {
-  code: "retention" | "recent_window" | "field_filter_split" | "split_entries" | "text_filter_json";
-  message: string;
-  [detail: string]: unknown;
-}
-
 export async function runSearch(ctx: RunContext): Promise<ExitCode> {
   const { io, shared } = ctx;
   const verbose = shared.verbose;
@@ -63,7 +49,15 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
     checkQuery(o.query, (fixed) => `${base} ${windowArgs} -q ${word(fixed)}`);
   }
   const level: Level = o.level ?? "all";
-  const maxEvents = o.maxEvents === undefined ? undefined : positive(o.maxEvents, base, windowArgs);
+  const maxEvents =
+    o.maxEvents === undefined
+      ? undefined
+      : wholeNumber(
+          o.maxEvents,
+          "--max-events",
+          "events",
+          `${base} ${windowArgs} --max-events 10000`,
+        );
   if (o.out !== undefined && /\.jsonl?$/i.test(o.out)) {
     throw new UsageError({
       message: `-o ${o.out} looks like a file, but search writes a folder (events.jsonl goes in it).`,
@@ -104,112 +98,29 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
     io.err(`noise list: ${noise.from}\n`);
   }
 
-  let events = 0;
-  let pages = 0;
-  let noiseEvents = 0;
-  let fragments = 0;
-  let first: string | undefined;
-  let last: string | undefined;
-  let reason: string | undefined;
-  let failure: PlogError | undefined;
+  let got: Fetched;
   try {
-    outer: for (const [i, part] of parts.entries()) {
-      let cookie: string | null = null;
-      do {
-        let page: Awaited<ReturnType<typeof readLogs>>;
-        try {
-          page = await readLogs(io, target, "logs", {
-            sources,
-            from: part.from,
-            to: part.to,
-            filter,
-            txid: o.txid,
-            cookie,
-          });
-        } catch (e) {
-          if (!(e instanceof ApiError)) throw e;
-          failure = pages === 0 && o.query !== undefined ? filterHint(e) : e;
-          reason = `the tenant kept failing: ${e.message.replace(/\.$/, "")}`;
-          break outer;
-        }
-        pages++;
-        const lines: string[] = [];
-        const noiseLines: string[] = [];
-        for (const [n, event] of page.events.entries()) {
-          if (isNoise(event, noise)) {
-            noiseLines.push(page.lines[n] as string);
-            noiseEvents++;
-            continue;
-          }
-          if (maxEvents !== undefined && events >= maxEvents) {
-            reason = `stopped at --max-events ${maxEvents}`;
-            break;
-          }
-          if (isFragment(event)) fragments++;
-          lines.push(page.lines[n] as string);
-          events++;
-          if (typeof event.timestamp === "string") {
-            first ??= event.timestamp;
-            last = event.timestamp;
-          }
-        }
-        file.write(lines);
-        noiseFile?.write(noiseLines);
-        cookie = page.cookie;
-        if (verbose) io.err(`  page ${pages}: ${page.events.length} events, ${events} written\n`);
-        if (reason) break outer;
-        const more = cookie !== null || i < parts.length - 1;
-        if (maxEvents !== undefined && events >= maxEvents && more) {
-          reason = `stopped at --max-events ${maxEvents}`;
-          break outer;
-        }
-      } while (cookie);
-    }
+    got = await fetchEvents(
+      io,
+      target,
+      { sources, parts, filter, txid: o.txid, maxEvents, query: o.query },
+      { file, noise: { list: noise, file: noiseFile } },
+    );
   } finally {
     file.close();
     noiseFile?.close();
   }
-
-  const warnings: Warning[] = [];
-  if (skipped) {
-    warnings.push({
-      code: "retention",
-      message: `${kept ? "part of the window is" : "the window is"} older than the 30 days the tenant keeps logs, and was skipped`,
-      skipped: { from: utc(skipped.from), to: utc(skipped.to) },
-    });
-  }
-  const fresh = started.getTime() - LAG_MS;
-  if (window.to.getTime() > fresh) {
-    const from = new Date(Math.max(window.from.getTime(), fresh));
-    warnings.push({
-      code: "recent_window",
-      message: `events reach the API 1–3 minutes late, so ${utc(from)} to ${utc(window.to)} may be incomplete; expected on a --since search`,
-      span: { from: utc(from), to: utc(window.to) },
-    });
-  }
-  if (filter && usesFieldPath(filter) && sources.some((s) => !TEXT_SOURCES.has(s))) {
-    const value = o.query && usesFieldPath(o.query) ? firstValue(o.query) : undefined;
-    warnings.push({
-      code: "field_filter_split",
-      message:
-        "the filter matches JSON fields, which miss events the tenant stored as two text entries because they were too large; plog can't see or count those",
-      ...(value ? { catch_both: `(${o.query}) or /payload co "${value}"` } : {}),
-    });
-  }
-  const holdsText = sources.some((s) => TEXT_SOURCES.has(s) || s === "idm-everything");
-  if (o.query && onlyTextMatch(o.query) && !holdsText) {
-    warnings.push({
-      code: "text_filter_json",
-      message: `/payload co, sw and eq match text payloads only, and ${sources.join(", ")} holds JSON events, so this filter can match nothing but fragments of split entries; name a field instead, such as /payload/message co "…"`,
-    });
-  }
-  if (fragments > 0) {
-    warnings.push({
-      code: "split_entries",
-      message: `${fragments} event${fragments === 1 ? " is a fragment" : "s are fragments"} of large entries the tenant split in two (text from a JSON source); the file keeps them as returned`,
-      count: fragments,
-    });
-  }
+  const { events, pages, first, last, reason, failure } = got;
+  const warnings = windowWarnings({
+    window,
+    kept,
+    skipped,
+    started,
+    sources,
+    filter,
+    query: o.query,
+    fragments: got.fragments,
+  });
 
   const truncated = reason !== undefined;
   printJson(io, {
@@ -224,7 +135,7 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
       split_noise: o.splitNoise === true,
     },
     events,
-    noise: noiseFile ? { events: noiseEvents, file: noiseFile.shown } : null,
+    noise: noiseFile ? { events: got.noise, file: noiseFile.shown } : null,
     pages,
     requests: stats.requests,
     rate_limit_waits: stats.rateLimitWaits,
@@ -246,25 +157,4 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
     });
   }
   return ExitCode.Done;
-}
-
-function positive(text: string, base: string, windowArgs: string): number {
-  const n = Number(text);
-  if (!/^\d+$/.test(text.trim()) || !Number.isSafeInteger(n) || n < 1) {
-    throw new UsageError({
-      message: `--max-events ${text} isn't a whole number of events.`,
-      tries: [`${base} ${windowArgs} --max-events 10000`],
-    });
-  }
-  return n;
-}
-
-/** A 500 on the first page of a search with -q is most often a filter the tenant can't parse. */
-function filterHint(e: ApiError): ApiError {
-  if (!/HTTP 500/.test(e.message)) return e;
-  return new ApiError({
-    message: e.message,
-    why: "An HTTP 500 on a search's first request usually means the tenant couldn't parse the -q filter (a quote or a parenthesis out of place, or an operator it lacks).",
-    tries: ["plog help filters"],
-  });
 }

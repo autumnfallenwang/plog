@@ -1,5 +1,5 @@
 /**
- * The masker for what plog prints for a person to read (tail --echo; --mask in v0.2): JWTs,
+ * The masker for what plog prints from events (tail --echo, and every analysis command): JWTs,
  * bearer and basic credentials, values of token-, secret- and password-like JSON fields,
  * Authorization and Cookie header values, and emails. Files always keep events as returned.
  */
@@ -14,12 +14,16 @@ const RULES: ReadonlyArray<[RegExp, string]> = [
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
 ];
 
-function maskValue(value: unknown): unknown {
-  if (typeof value === "string") {
-    let s = value;
-    for (const [re, to] of RULES) s = s.replace(re, to);
-    return s;
-  }
+/** Text with every JWT, credential and email in it replaced. */
+export function maskText(text: string): string {
+  let s = text;
+  for (const [re, to] of RULES) s = s.replace(re, to);
+  return s;
+}
+
+/** A value of any shape, masked: text by the rules, sensitive fields whole. */
+export function maskValue(value: unknown): unknown {
+  if (typeof value === "string") return maskText(value);
   if (Array.isArray(value)) return value.map(maskValue);
   if (value && typeof value === "object") {
     return Object.fromEntries(

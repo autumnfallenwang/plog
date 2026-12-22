@@ -83,6 +83,32 @@ export function printJson(io: Io, value: unknown): void {
   io.out(`${JSON.stringify(value, null, 2)}\n`);
 }
 
+/**
+ * The same document with every small object or list of plain values on one line, so a table of
+ * buckets or patterns stays a screen long. Used by the analysis commands.
+ */
+export function printCompact(io: Io, value: unknown): void {
+  io.out(`${compactJson(value, "")}\n`);
+}
+
+function compactJson(value: unknown, indent: string): string {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value) ?? "null";
+  const entries: Array<[string | undefined, unknown]> = Array.isArray(value)
+    ? value.map((v) => [undefined, v])
+    : Object.entries(value).filter(([, v]) => v !== undefined);
+  const [open, close] = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
+  const plain = entries.every(([, v]) => typeof v !== "object" || v === null);
+  const inline = JSON.stringify(value).length <= 100 && plain;
+  if (entries.length === 0) return `${open}${close}`;
+  const inner = `${indent}  `;
+  const parts = entries.map(
+    ([k, v]) =>
+      `${k === undefined ? "" : `${JSON.stringify(k)}: `}${compactJson(v, inline ? "" : inner)}`,
+  );
+  if (inline && indent !== "") return `${open}${parts.join(", ")}${close}`;
+  return `${open}\n${parts.map((p) => inner + p).join(",\n")}\n${indent}${close}`;
+}
+
 /** A `warning: …` line on stderr. */
 export function warn(io: Io, text: string): void {
   io.err(`warning: ${text}\n`);

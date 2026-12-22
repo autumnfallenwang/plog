@@ -93,7 +93,7 @@ export interface RunContext {
   spec: CommandSpec;
 }
 
-export type Section = "setup" | "logs" | "help";
+export type Section = "setup" | "logs" | "analysis" | "help";
 
 export interface CommandSpec {
   kind: "command";

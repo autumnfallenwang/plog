@@ -83,7 +83,7 @@ Built from pctl's search ([what was kept and fixed](research/pctl-log-code.md)),
 
 ### M5: tail ✅
 
-Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by `--mask` in M7) and `--echo`, masked by default.
+Built from pctl's tail loop, tested locally and live with search. The plan was: one request per poll for all sources, paced within the rate limit; de-duplication, error survival, `--duration`, progress lines, the summary on exit; the masker (tokens, JWTs, emails, `Authorization` values, with tests; reused by the analysis commands) and `--echo`, masked by default.
 
 ### M6: the feed for log engines ✅
 
@@ -96,12 +96,14 @@ A complete, resumable stream of the original events, for any standard shipper in
 
 Done ([progress](progress.md#2026-12-21), [ADR 0021](adr/0021-feed-complete-lagged-resumable.md)): `plog feed` and `plog ship`, the `shipping` help topic, [shipping.md](shipping.md) rewritten from the end-to-end tests. Tested locally (no CI run) and live.
 
-### M7: stats and patterns ⬜
+### M7: stats and patterns ✅
 
-The summary tier ([later-features.md](later-features.md#stats-and-patterns-m7)): `stats` (counts by time bucket and fields, presets such as `logins`, anomalies) and `patterns` (message templates with counts, first and last seen, new against a baseline); both also on a saved file with `--in`, so a feed's or a search's file can be analysed without the API.
+The summary tier ([later-features.md](design.md#stats)): `stats` (counts by time bucket and fields, presets such as `logins`, anomalies) and `patterns` (message templates with counts, first and last seen, new against a baseline); both also on a saved file with `--in`, so a feed's or a search's file can be analysed without the API.
 
 - **Live check first:** the fields each preset needs (logins: `AM-TREE-LOGIN-COMPLETED` and its `result`, seen live), and message variety: 2,390 am-core events in 24 h gave 411 crude templates, the top 10 only 36% of the events, so `patterns` needs a real template miner (the Drain approach Elastic and Loki use), not masking alone.
 - **Compared** with Loki's own counting and patterns on the same events in the test Loki.
+
+Done ([progress](progress.md#2026-12-22), [ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): both commands, `--in`, four presets and `presets.yaml`, the `presets` help topic. `--fields` was dropped: `--group` and `jq` cover it. Tested locally (no CI run) and live.
 
 ### M8: trace and changes ⬜
 

@@ -6,6 +6,12 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **M7: `plog stats` and `plog patterns`** ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)), on a tenant's window or a saved file (`--in`), with the presets `logins`, `idm-traffic`, `esv-writes`, `restarts` and a user's own.
+  - **No pctl code to start from** (pctl has no analysis); the fetching is `search`'s own loop, now shared (`src/commands/fetch.ts`).
+  - **Live check first** (sandbox, dev, staging; read-only, counts only): over 98% of `AM-LOGIN-COMPLETED` are machine logins, so the logins preset counts `AM-TREE-LOGIN-COMPLETED`; over 97% of idm-access is scheduled tasks; an idm-core record is several events.
+  - **Live, the built commands:** every preset on three tenants, 2–5 KB of output each. The first anomaly rules reported 10 spikes in 6 hours of ordinary traffic on the dev tenant; both rules now compare a series with its own bursts and its own failure rate. 20,000 idm-core events are 1,602 messages and 10 patterns; am-core has 158 to 399 patterns a day per tenant, most of them journey scripts' own text.
+  - **Compared:** plog's reading of `_queryFilter` on a file against the tenant's, 25 filters and levels on two windows (2,868 and 10,074 events): the same counts. Counts by level against a throwaway Loki with the same events: the same (2,349 and 10,434 lines). Loki's pattern ingester gave 7 patterns covering 35% of the sandbox lines and none for the staging ones; plog's cover every message (top 10: 36% and 37%).
+
 - **Shorter pauses near the rate limit** ([ADR 0022](adr/0022-pacing-on-a-rolling-limit.md)): the limit is a rolling minute, so plog pauses 2 s or a little more when 10 or fewer requests are left, instead of a full minute. Live, one search of a busy source: 78 requests and 76,542 events in 142 s, 24 pauses of 2 to 10 s, no 429.
 - **The `filters` help said `/payload co` also searches JSON events; it doesn't** (found live in M6). Corrected there and in search's notes, and a search that can only come up empty for that reason now warns (`text_filter_json`). The fake tenant had the same mistake, so no test could catch it; it now answers as the live one does.
 

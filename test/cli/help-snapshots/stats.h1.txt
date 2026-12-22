@@ -1,0 +1,84 @@
+plog stats: count events by time and fields, and point out what stands out
+Needs: log API key (nothing with --in)
+
+USAGE
+  plog stats (<conn> | --in <path>) (--preset <name> | -c <source[,source]>) (--since <dur> | --from
+    <ts> --to <ts>) [--by <dur>] [--group <field,…>] [-q <filter>]
+
+DESCRIPTION
+  Answers "how many, when, with what result" without printing events: a table of counts per time
+  bucket, the largest groups, and anomalies such as a stretch without one successful login. The
+  events themselves go to a file.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key; leave it out with --in.
+
+OPTIONS
+      --preset <name>   Sources, filter and fields for a usual question: logins, idm-traffic,
+                        esv-writes, restarts, or your own (see: plog help presets).
+  -c, --source <list>   Log sources, comma-separated (see: plog help sources). Checked against the
+                        tenant's own list. [default: the preset's sources] [required: unless
+                        --preset or --in]
+      --in <path>       Read a saved file (or a folder of .jsonl files) from search, tail or feed
+                        instead of a tenant; no request is made.
+      --since <dur>     Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). [default:
+                        with --in, the whole file] [required: one of --since or --from with --to,
+                        unless --in]
+      --from <ts>       Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. [required: with
+                        --to, unless --since]
+      --to <ts>         Window end, the same format; at most a minute in the future. [required: with
+                        --from, unless --since]
+      --by <dur>        Length of a time bucket: 5m, 1h, 1d. Buckets start on whole UTC units.
+                        [default: chosen so the window has at most 48]
+      --group <list>    Fields to count by, comma-separated, named as in filters without /payload/:
+                        result, response/status, entries/info/treeName; also source and level.
+                        [default: the preset's fields, or source]
+      --top <n>         Groups to show; the rest are added up as (other). [default: 10]
+  -q, --query <filter>  A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog
+                        help filters). [filtered on the tenant]
+      --txid <id>       Only events of this transaction. [filtered on the tenant]
+      --level <name>    Keep this level and the more severe ones: warn keeps warnings and errors.
+                        Values: error | warn | info | debug | all. [default: all] [filtered on the
+                        tenant]
+  -o, --out <dir>       Folder for events.jsonl and stats.json. [default:
+                        ./plog-out/<conn>-stats-<UTC time>/]
+      --max-events <n>  Stop after n events; the summary then says "truncated". [default: no cap]
+      --no-mask         Print values as they are. By default emails, tokens and credentials are
+                        masked in what is printed; files always hold the original events.
+      --strict          Exit 5 instead of 0 when the result is truncated.
+
+EXAMPLES
+  # Did logins work today, and when did they not?
+  plog stats prod --preset logins --since 24h
+  # Failed journeys by name, per hour
+  plog stats prod --preset logins --since 3d --by 1h --group result,entries/info/treeName
+  # A saved file: which levels, without asking the tenant again
+  plog stats --in plog-out/prod-search-20261216T120000Z --group source,level
+
+OUTPUT
+  stdout:  one JSON summary: groups, buckets, anomalies, next (a screen at most)
+  files:   <out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every
+           group and bucket
+
+EXIT CODES
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile, no such file
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
+
+NOTES
+  - no_good_result: 10 minutes or more without a SUCCESSFUL (or the preset's good value) while at
+    least 3 other results came, more in a row than the window's own success rate explains. Service
+    accounts are left out of the logins preset, so they can't hide an outage.
+  - spike: a bucket with 10 or more, at least 4 times its group's median and 3 times the busiest
+    tenth of the others. silence: buckets without events where there usually are 5 or more. Both
+    need 6 whole buckets.
+  - An event without a field counts as (none).
+  - With --in, plog applies -c, -q, --level and the window itself, with the tenant's rules.
+
+SEE ALSO
+  plog patterns, plog search, plog help presets, plog help filters
+
+More: plog stats -hh (shared options), -hhh (everything), --help --json

@@ -5,8 +5,9 @@ USAGE
   plog help [<topic> | <command>]
 
 ARGUMENTS
-  <topic...>  A topic (sources, filters, time, output, exit-codes, rate-limits, shipping, config,
-              agents) or a command (search, conn add, …). Without one: every command and topic.
+  <topic...>  A topic (sources, filters, time, output, exit-codes, rate-limits, presets, shipping,
+              config, agents) or a command (search, conn add, …). Without one: every command and
+              topic.
 
 OPTIONS
   none besides the shared ones (see -hh)

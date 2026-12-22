@@ -1,0 +1,82 @@
+plog patterns: reduce messages to patterns, count them, and find the new ones
+Needs: log API key (nothing with --in)
+
+USAGE
+  plog patterns (<conn> -c <source[,source]> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
+    [--level <name>] [--baseline <span>] [--exclude-logger <list>]
+
+DESCRIPTION
+  Answers "which kinds of messages are these, and what is new": messages that differ only in ids,
+  numbers and names become one pattern with a count, first and last time, and a transaction id to
+  follow. With --baseline, patterns that weren't there before are marked.
+
+ARGUMENTS
+  <conn>  Connection profile with a log API key; leave it out with --in.
+
+OPTIONS
+  -c, --source <list>          Log sources, comma-separated (see: plog help sources). Checked
+                               against the tenant's own list. [default: with --in, every source in
+                               the file] [required: unless --in]
+      --in <path>              Read a saved file (or a folder of .jsonl files) from search, tail or
+                               feed instead of a tenant; no request is made.
+      --since <dur>            Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d).
+                               [default: with --in, the whole file] [required: one of --since or
+                               --from with --to, unless --in]
+      --from <ts>              Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. [required:
+                               with --to, unless --since]
+      --to <ts>                Window end, the same format; at most a minute in the future.
+                               [required: with --from, unless --since]
+      --baseline <span>        Compare with the time just before the window (a duration: 1h, 1d) or
+                               with a saved file (a path); patterns it doesn't have are marked new.
+      --exclude-logger <list>  Leave out these loggers, comma-separated; * matches anything
+                               (scripts.*).
+      --top <n>                Patterns to show, most frequent first; patterns.json has all of them.
+                               [default: 10]
+  -q, --query <filter>         A _queryFilter, sent to the tenant unchanged. Paths start with /
+                               (see: plog help filters). [filtered on the tenant]
+      --txid <id>              Only events of this transaction. [filtered on the tenant]
+      --level <name>           Keep this level and the more severe ones: warn keeps warnings and
+                               errors. Values: error | warn | info | debug | all. [default: all]
+                               [filtered on the tenant]
+  -o, --out <dir>              Folder for events.jsonl and patterns.json. [default:
+                               ./plog-out/<conn>-patterns-<UTC time>/]
+      --max-events <n>         Stop after n events; the summary then says "truncated". [default: no
+                               cap]
+      --no-mask                Print values as they are. By default emails, tokens and credentials
+                               are masked in what is printed; files always hold the original events.
+      --strict                 Exit 5 instead of 0 when the result is truncated.
+
+EXAMPLES
+  # Which errors does am-core have, and how many of each?
+  plog patterns prod -c am-core --level error --since 1h
+  # What is new since the hour before an outage?
+  plog patterns prod -c am-core --level warn --from 2026-12-16T11:05:00Z --to 2026-12-16T11:30:00Z --baseline 1h
+  # A saved file, compared with yesterday's, without journey scripts
+  plog patterns --in today.jsonl --baseline yesterday.jsonl --exclude-logger 'scripts.*'
+
+OUTPUT
+  stdout:  one JSON summary: the top patterns, the new ones, next (a screen at most)
+  files:   <out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent;
+           <out>/patterns.json, every pattern
+
+EXIT CODES
+  0  done (also when 0 events or truncated)
+  1  other failure, for example the output can't be written
+  2  usage: bad options, unknown profile or source, no log key in the profile, no such file
+  3  the tenant refused the log key
+  4  API error after retries (events so far are in the file)
+  5  truncated, with --strict
+
+NOTES
+  - In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON
+    value with those keys, and <*> is a word that differs between messages.
+  - cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.
+  - Audit and access events have no message, so plog describes them: the journey and result, or the
+    request and status.
+  - idm-core with --level: the tenant then leaves out the header line that names the logger, so
+    those patterns have none.
+
+SEE ALSO
+  plog stats, plog search, plog help filters, plog help output
+
+More: plog patterns -hh (shared options), -hhh (everything), --help --json

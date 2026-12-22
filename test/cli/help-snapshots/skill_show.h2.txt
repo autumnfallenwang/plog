@@ -1,6 +1,6 @@
 plog skill show: print the bundled skill, or where it is
 Needs: nothing
-Status: not built yet (milestone M6)
+Status: not built yet (milestone M10)
 
 USAGE
   plog skill show [--path]

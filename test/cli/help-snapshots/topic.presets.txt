@@ -1,0 +1,30 @@
+plog help presets: what plog stats --preset counts, and how to add your own
+
+A preset is what to count for a usual question: the sources, a filter for the tenant, and the
+fields to group by. Use one with plog stats <conn> --preset <name>; -q adds to its filter, and
+-c or --group replace its sources or fields.
+
+  logins       journeys completed, by result. Counts AM-TREE-LOGIN-COMPLETED: people's logins.
+               AM-LOGIN-COMPLETED would mostly count service accounts and agents, which keep
+               succeeding while nobody can log in. By journey: --group result,entries/info/treeName
+  idm-traffic  IDM's REST calls, by method and status. Scheduled tasks, most of idm-access, are
+               left out.
+  esv-writes   changes to ESV variables and secrets, by method and status.
+  restarts     POST /environment/startup: a restart someone asked for, which applies ESV changes.
+
+YOUR OWN
+Presets in <plog's folder>/presets.yaml are added to these; the same name replaces one:
+
+  presets:
+    token-requests:
+      description: OAuth token requests, by result
+      sources: am-access
+      query: /payload/http/request/path co "access_token"
+      group: response/status, response/statusCode
+      good: SUCCESSFUL
+
+sources and group are needed. good is the value of the first group field that means "it works":
+a stretch without it, while others keep coming, is reported as an anomaly.
+
+A preset's filter matches JSON fields, so it misses the rare large event the tenant stored as two
+text entries (see: plog help filters).

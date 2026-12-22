@@ -2,9 +2,11 @@ import type { CommandSpec, NodeSpec } from "../help/spec";
 import { connGroup } from "./conn";
 import { feed } from "./feed";
 import { help } from "./help";
+import { patterns } from "./patterns";
 import { search } from "./search";
 import { ship } from "./ship";
 import { skillGroup } from "./skill";
+import { stats } from "./stats";
 import { tail } from "./tail";
 import { tokenGroup } from "./token";
 
@@ -17,6 +19,8 @@ export const tree: readonly NodeSpec[] = [
   tail,
   feed,
   ship,
+  stats,
+  patterns,
   help,
 ];
 

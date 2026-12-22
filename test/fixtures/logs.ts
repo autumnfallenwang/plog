@@ -208,3 +208,148 @@ export function inSources(e: FakeEvent, requested: readonly string[]): boolean {
       (s === "environment-access" && ["log-access", "esv-access"].includes(e.source)),
   );
 }
+
+// ---- events the analysis commands know about (M7), shaped as the live tenants send them --------
+
+/** A journey's end: AM-TREE-LOGIN-COMPLETED, as am-authentication has it. */
+export function treeLogin(
+  timestamp: string,
+  result: "SUCCESSFUL" | "FAILED",
+  tree = "Login",
+  txid = "tx-login",
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-authentication",
+    payload: {
+      _id: `id-${timestamp}`,
+      eventName: "AM-TREE-LOGIN-COMPLETED",
+      component: "Authentication",
+      level: "INFO",
+      realm: "/alpha",
+      result,
+      principal: ["demo@example.com"],
+      entries: [{ info: { treeName: tree, authLevel: "0", ipAddress: "192.0.2.10" } }],
+      timestamp,
+      transactionId: txid,
+    },
+  };
+}
+
+/** A service account's login: the kind that keeps succeeding while people can't log in. */
+export function moduleLogin(timestamp: string): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-authentication",
+    payload: {
+      _id: `id-${timestamp}`,
+      eventName: "AM-LOGIN-COMPLETED",
+      component: "Authentication",
+      level: "INFO",
+      result: "SUCCESSFUL",
+      entries: [{ info: { moduleId: "Application", authLevel: "0" } }],
+      timestamp,
+      transactionId: "tx-machine",
+    },
+  };
+}
+
+/** A node of a journey that ran: AM-NODE-LOGIN-COMPLETED. */
+export function nodeLogin(
+  timestamp: string,
+  node: string,
+  outcome: string,
+  tree = "Login",
+  txid = "tx-login",
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-authentication",
+    payload: {
+      _id: `id-${timestamp}-${node}`,
+      eventName: "AM-NODE-LOGIN-COMPLETED",
+      component: "Authentication",
+      level: "INFO",
+      entries: [{ info: { treeName: tree, displayName: node, nodeOutcome: outcome } }],
+      timestamp,
+      transactionId: txid,
+    },
+  };
+}
+
+/** An am-core message with whatever text, and an exception if given. */
+export function amMessage(
+  timestamp: string,
+  message: string,
+  o: { level?: string; logger?: string; exception?: string; txid?: string } = {},
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "am-core",
+    payload: {
+      context: "default",
+      level: o.level ?? "ERROR",
+      logger: o.logger ?? "org.example.am.Widget",
+      message,
+      ...(o.exception ? { exception: o.exception } : {}),
+      timestamp,
+      transactionId: o.txid ?? "tx-0001",
+    },
+  };
+}
+
+/** A request in idm-access or environment-access: method, path, status. */
+export function request(
+  timestamp: string,
+  method: string,
+  path: string,
+  statusCode: string,
+  o: { source?: string; txid?: string; userId?: string } = {},
+): FakeEvent {
+  const source = o.source ?? "idm-access";
+  return {
+    timestamp,
+    type: "application/json",
+    source,
+    payload: {
+      _id: `id-${timestamp}`,
+      eventName: source === "idm-access" ? "access" : "ESV-ACCESS-OUTCOME",
+      http: { request: { method, path, secure: true } },
+      response: {
+        status: statusCode.startsWith("2") ? "SUCCESSFUL" : "FAILED",
+        statusCode,
+        elapsedTime: 12,
+      },
+      ...(source === "idm-access" ? { level: "INFO" } : { severity: "info" }),
+      userId: o.userId ?? "11111111-2222-4333-8444-555555555555",
+      timestamp,
+      transactionId: o.txid ?? "tx-0002",
+    },
+  };
+}
+
+/** idm-access's most frequent event: a scheduled task, without an HTTP request. */
+export function scheduledTask(timestamp: string, status = "SUCCESSFUL"): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "idm-access",
+    payload: {
+      eventName: "access",
+      level: "INFO",
+      request: { operation: "ScheduledTask", detail: { taskName: "scanner" } },
+      response: { status, statusCode: null, elapsedTime: 3 },
+      timestamp,
+      transactionId: "tx-task",
+    },
+  };
+}
+
+/** Events as a saved .jsonl file has them. */
+export function jsonl(events: readonly FakeEvent[]): string {
+  return events.map((e) => `${JSON.stringify(e)}\n`).join("");
+}

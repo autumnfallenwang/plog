@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, isAbsolute, relative } from "node:path";
 import { shellWord } from "../cli/parse";
 import { ExitCode, PlogError, UsageError } from "../core/exit";
@@ -98,6 +98,20 @@ function cantWrite(path: string, e: unknown): PlogError {
     message: `can't write ${path} (${code}).`,
     why: "The events go to a file; check the folder exists or can be created, and the disk isn't full.",
   });
+}
+
+/** A result file of an analysis command (stats.json, patterns.json), with its folder. */
+export function writeJsonFile(path: string, value: unknown): void {
+  writeTextFile(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+export function writeTextFile(path: string, text: string): void {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  } catch (e) {
+    throw cantWrite(path, e);
+  }
 }
 
 /** argv-style word for a suggested command. */

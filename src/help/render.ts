@@ -238,7 +238,12 @@ function summaryWithStatus(node: NodeSpec): string {
   return m ? `${node.summary} [not built yet: ${m}]` : node.summary;
 }
 
-const SECTION_TITLES: Record<Section, string> = { setup: "SETUP", logs: "LOGS", help: "HELP" };
+const SECTION_TITLES: Record<Section, string> = {
+  setup: "SETUP",
+  logs: "LOGS",
+  analysis: "ANALYSIS",
+  help: "HELP",
+};
 
 export function renderRootHelp(
   nodes: readonly NodeSpec[],
