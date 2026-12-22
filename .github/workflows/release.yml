@@ -84,7 +84,7 @@ jobs:
   sign:
     name: Sign the macOS programs (local signature)
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-15-intel # signs for both; see ci.yml
     steps:
       - uses: actions/download-artifact@v8
         with:

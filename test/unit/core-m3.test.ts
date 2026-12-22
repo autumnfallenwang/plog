@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { normalizePlatform } from "../../src/commands/conn-actions";
 import { span } from "../../src/commands/token-actions";
@@ -92,7 +92,7 @@ describe("paths", () => {
   it("expands ~ and makes relative paths absolute", () => {
     expect(expandPath("~", io)).toBe("/home/u");
     expect(expandPath("~/.plog", io)).toBe(join("/home/u", ".plog"));
-    expect(expandPath("ci-home", io)).toBe(join("/work", "ci-home"));
+    expect(expandPath("ci-home", io)).toBe(resolve("/work", "ci-home"));
     expect(expandPath("/abs/dir", io)).toBe("/abs/dir");
   });
 });

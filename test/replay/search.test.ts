@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BUILT_IN_NOISE } from "../../src/core/noise";
 import { amAccess, amCore, envAccess, fragment, idmCore, series } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
+import { slashes } from "../helpers";
 import { useHarness } from "./harness";
 
 const h = useHarness();
@@ -196,7 +197,7 @@ describe("search: results (ADR 0009; pctl traps 2 and 5)", () => {
     });
     expect(r.json.reason).toBeUndefined();
     const file = r.json.file as string;
-    expect(file).toMatch(/^plog-out\/dev-search-20261221T180000Z\/events\.jsonl$/);
+    expect(slashes(file)).toMatch(/^plog-out\/dev-search-20261221T180000Z\/events\.jsonl$/);
     // Oldest first, across both sources, in one request.
     expect(lines(file).map((l) => JSON.parse(l).source)).toEqual([
       "idm-core",
@@ -537,8 +538,9 @@ describe("search: noise (off by default; --split-noise moves it)", () => {
     expect(r.json).toMatchObject({
       events: 2,
       filters: { split_noise: true },
-      noise: { events: 3, file: "plog-out/dev-search-20261221T180000Z/noise.jsonl" },
+      noise: { events: 3 },
     });
+    expect(slashes(r.json.noise.file)).toBe("plog-out/dev-search-20261221T180000Z/noise.jsonl");
     expect(lines(r.json.noise.file)).toHaveLength(3);
     expect(lines(r.json.file)).toHaveLength(2);
   });

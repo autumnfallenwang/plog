@@ -91,14 +91,15 @@ describe("guard-bash (the dev flow, enforced for Claude)", () => {
   });
 
   it("refuses when the check itself can't run, rather than letting the command through", () => {
-    // pnpm's .bin/tsx is a shell wrapper: run it directly, as the guard does.
+    const root = join(import.meta.dirname, "..", "..");
     const r = spawnSync(
-      join(import.meta.dirname, "..", "..", "node_modules", ".bin", "tsx"),
-      [join(import.meta.dirname, "..", "..", "scripts", "check-outgoing.ts"), "no-such..branch"],
-      {
-        cwd: repo,
-        encoding: "utf8",
-      },
+      process.execPath,
+      [
+        join(root, "node_modules", "tsx", "dist", "cli.mjs"),
+        join(root, "scripts", "check-outgoing.ts"),
+        "no-such..branch",
+      ],
+      { cwd: repo, encoding: "utf8" },
     );
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/git doesn't know the range no-such\.\.branch/);

@@ -1,3 +1,4 @@
+import { sep } from "node:path";
 import type { Io } from "../src/core/io";
 import { type MainOptions, main } from "../src/main";
 import { VERSION } from "../src/version";
@@ -75,6 +76,11 @@ export async function run(
   const io = memoryIo(env, overrides);
   const code = await main(argv, io, options);
   return { code, out: io.stdout, err: io.stderr, io };
+}
+
+/** A path or a message with paths, as it reads on Linux and macOS: Windows writes \ in them. */
+export function slashes(text: string): string {
+  return text.split(sep).join("/");
 }
 
 /** Replaces the version, so snapshots don't change with every release. */

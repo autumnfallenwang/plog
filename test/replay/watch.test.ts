@@ -15,7 +15,7 @@ import {
   treeLogin,
 } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
-import { TEST_NOW } from "../helpers";
+import { slashes, TEST_NOW } from "../helpers";
 import { useHarness } from "./harness";
 
 const h = useHarness();
@@ -334,7 +334,7 @@ describe("--backfill", () => {
     const argv = ["watch", "dev", "--duration", "10s", "--until", "errors>5", "--no-baseline"];
     const r = await h.plog([...argv, "--backfill", "-o", "w"], { tenant, io: clock() });
     expect(r.code, r.err).toBe(0);
-    expect(r.out).toMatch(
+    expect(slashes(r.out)).toMatch(
       /LATE {4}6 of 6 stored events had not reached tail \(0 skipped, the others too recent\), now in w\/late\.jsonl/,
     );
     expect(r.out).toMatch(/UNTIL {3}met: errors>5/);

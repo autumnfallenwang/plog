@@ -61,9 +61,10 @@ function sensitiveCheck(args = []) {
   } catch {
     // not in a checkout: run from cwd and let the checker say so
   }
+  // Through node itself: Windows can't start pnpm's wrapper in .bin.
   const r = spawnSync(
-    join(PLOG, "node_modules/.bin/tsx"),
-    [join(PLOG, "scripts/check-outgoing.ts"), ...args],
+    process.execPath,
+    [join(PLOG, "node_modules/tsx/dist/cli.mjs"), join(PLOG, "scripts/check-outgoing.ts"), ...args],
     { cwd: root, encoding: "utf8" },
   );
   if (r.error)

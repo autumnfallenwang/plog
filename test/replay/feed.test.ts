@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Io } from "../../src/core/io";
 import { amCore, type FakeEvent, series } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
-import { TEST_NOW } from "../helpers";
+import { slashes, TEST_NOW } from "../helpers";
 import { useHarness } from "./harness";
 
 const h = useHarness();
@@ -78,8 +78,8 @@ describe("feed (ADR 0021)", () => {
       to: "2026-12-21T18:03:00Z",
       events: expected.length,
       stopped_by: "duration",
-      state: "f/feed-state.json",
     });
+    expect(slashes(r.json.state)).toBe("f/feed-state.json");
     expect(r.json.repeats_skipped).toBeGreaterThan(0); // the overlap was read again, not written again
     const state = JSON.parse(readFileSync(join(h.home, "f/feed-state.json"), "utf8"));
     expect(state).toMatchObject({
@@ -216,7 +216,9 @@ describe("feed (ADR 0021)", () => {
     await h.plog(["feed", "dev", "-c", "am-core", "-o", "f", "--duration", "1s"], { io: c });
     const other = await h.plog(["feed", "dev", "-c", "am-access", "-o", "f", "--duration", "1s"]);
     expect(other.code).toBe(2);
-    expect(other.err).toMatch(/f\/feed-state\.json belongs to another feed \(dev -c am-core\)/);
+    expect(slashes(other.err)).toMatch(
+      /f\/feed-state\.json belongs to another feed \(dev -c am-core\)/,
+    );
     const from = await h.plog([
       "feed",
       "dev",
