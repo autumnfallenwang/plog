@@ -74,6 +74,9 @@ NOTES
     tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits
     4.
   - The first poll returns about the last 15 s, so the file starts a little before the command.
+  - The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s,
+    around one poll). tail is for watching; for a complete record, search the same span once 3
+    minutes have passed.
 
 SEE ALSO
   plog search, plog help rate-limits, plog help time

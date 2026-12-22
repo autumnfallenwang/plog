@@ -1517,7 +1517,8 @@
         "Run one tail per environment: the 60 requests a minute are shared with every other reader (see: plog help rate-limits).",
         "The endpoint re-sends batches; plog drops the duplicates and counts them.",
         "It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits 4.",
-        "The first poll returns about the last 15 s, so the file starts a little before the command."
+        "The first poll returns about the last 15 s, so the file starts a little before the command.",
+        "The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s, around one poll). tail is for watching; for a complete record, search the same span once 3 minutes have passed."
       ],
       "seeAlso": [
         "plog search",
