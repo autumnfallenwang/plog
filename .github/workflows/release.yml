@@ -1,0 +1,220 @@
+name: Release
+
+# A version tag (v0.1.0, v0.1.0-rc.1) checks, tests, builds and tries everything, waits for a
+# person to approve, and publishes to npm and to the release page (ADR 0030). Started by hand
+# (Actions tab, or: gh workflow run release.yml) it is a rehearsal and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tag, version and changelog agree
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      npm_tag: ${{ steps.check.outputs.npm_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - id: check
+        run: pnpm exec tsx scripts/release.ts check ${TAG:+"$TAG"}
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+      - name: The tag is on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Publishing waits for a person
+        # GitHub makes a missing environment by itself, without protection.
+        if: github.event_name == 'push'
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          [ "$reviewers" -ge 1 ] || { echo "the environment \"release\" has no required reviewer"; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  test:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build the programs
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: All tests on Bun, the programs' runtime
+        run: bun --bun node_modules/vitest/vitest.mjs run
+      - run: pnpm exec tsx scripts/release.ts programs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs
+          path: release/programs
+          if-no-files-found: error
+          compression-level: 1
+
+  sign:
+    name: Sign the macOS programs (local signature)
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: programs
+          path: programs
+      - run: |
+          for system in macos-arm64 macos-x64; do
+            codesign --force --sign - "programs/$system/plog"
+            codesign --verify --strict --verbose=2 "programs/$system/plog"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: programs-macos
+          path: |
+            programs/macos-arm64
+            programs/macos-x64
+          if-no-files-found: error
+          compression-level: 1
+
+  pack:
+    name: Pack the files
+    needs: sign
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/download-artifact@v8
+        with:
+          name: programs
+          path: release/programs
+      - uses: actions/download-artifact@v8
+        with:
+          name: programs-macos
+          path: release/programs
+      - run: pnpm exec tsx scripts/release.ts pack
+      - name: No secrets in the repo or the package
+        run: |
+          pnpm check:secrets
+          pnpm exec tsx scripts/check-no-secrets.ts dist --tgz release/files/plog-[0-9]*.tgz
+      - run: pnpm exec tsx scripts/release.ts notes > release/notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files
+          path: release/files
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: release/notes.md
+          if-no-files-found: error
+
+  try:
+    name: Install and run, ${{ matrix.os }}, Node ${{ matrix.node }}
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: "22.12" }
+          - { os: ubuntu-24.04-arm, node: 24 }
+          - { os: macos-latest, node: 24 }
+          - { os: macos-15-intel, node: 24 }
+          - { os: windows-latest, node: 24 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: files
+          path: release/files
+      - run: node scripts/try-release.mjs release/files
+        shell: bash
+
+  publish:
+    name: Publish to npm and the release page
+    needs: [check, test, try]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release # asks a person first
+    permissions:
+      contents: write # the release page
+      id-token: write # npm's trusted publishing; there is no npm token
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.check.outputs.version }}
+      NPM_TAG: ${{ needs.check.outputs.npm_tag }}
+    # Only GitHub's own actions here, and nothing of the repo is run.
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: files
+          path: files
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+          path: .
+      - name: The files are the ones that were tried
+        run: cd files && sha256sum -c SHA256SUMS
+      # Each step can run again: a draft first, since an npm version can't be taken back.
+      - name: Release page, as a draft
+        run: |
+          pre=""
+          if [ "$NPM_TAG" = next ]; then pre=--prerelease; fi
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" files/* --draft --verify-tag --title "plog $VERSION" --notes-file notes.md $pre
+      - name: npm
+        run: |
+          name=@autumnfallenwang/plog
+          if [ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+            echo "$name@$VERSION is on npm already"
+          else
+            npm publish "./files/plog-$VERSION.tgz" --access public --tag "$NPM_TAG"
+          fi
+      - name: Release page, public
+        run: gh release edit "$TAG" --draft=false

@@ -21,13 +21,13 @@ What plog includes so far and next, the questions still open, and the milestones
 1. **The feed for log engines (M6):** a complete, resumable stream of the original events for standard shippers, and shipping configs tested end to end with Elasticsearch and Loki ([shipping.md](shipping.md)). plog stays a general-purpose CLI: it runs no backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
 2. **Agent analysis:** `stats` + `patterns` (M7), `trace` + `changes` (M8), `watch` + `incident` (M9) ([later-features.md](later-features.md)).
 3. **The skill** (M10): `skills/plog/` and `skill install | uninstall | list | show` ([ADR 0013](adr/0013-official-agent-skill.md), [ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)), written once the commands it teaches exist.
-4. **The first release** (M11): GitHub Release with per-OS archives, the npm `.tgz`, the skill zip, checksums and install scripts ([ADR 0015](adr/0015-distribution.md)); package `@autumnfallenwang/plog` ([ADR 0017](adr/0017-package-name.md)). It ships every command built by then.
+4. **The first release** (M11): npm (`@autumnfallenwang/plog`, [ADR 0017](adr/0017-package-name.md)) and the GitHub release page with single programs, install scripts, the skill zip and checksums, from one pipeline ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)). It ships every command built by then.
 
 The full behaviour is in [design.md](design.md).
 
 ### Out (later)
 
-`query`, `doctor`, time helpers ([later-features.md](later-features.md)); publishing to npm; an MCP server ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).
+`query`, `doctor`, time helpers ([later-features.md](later-features.md)); an MCP server ([ADR 0011](adr/0011-summary-first-cli-first-mcp-later.md)).
 
 ---
 
@@ -40,14 +40,14 @@ The full behaviour is in [design.md](design.md).
 | # | Question | Decide by |
 |---|---|---|
 | Q2 | Codex's skill path. **Answered in M10** from its docs: `.agents/skills` in the project, `~/.agents/skills` in the home folder ([ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)) | done |
-| Q3 | Bun `--compile` vs per-OS runners for binaries (Bun builds all targets from one runner; check size, startup, and the WebCrypto key import `token` uses) | M11 |
+| Q3 | How to build the single programs. **Answered in M11:** Bun builds all five on one Linux machine; the whole test suite passes on its runtime, tokens are signed the same ([ADR 0031](adr/0031-single-programs-with-bun.md)) | M11 ✅ |
 | Q4 | Can a service-account token with `fr:idc:monitoring:*` read logs, so one credential could do both? **Answered in M8: no.** The scope is refused for service accounts, and a token with the AM and IDM scopes gets a 401 from the log API | done |
 | Q11 | How far behind live must the feed stay to be complete? **Answered in M6:** everything searchable within 45 s on a busy sandbox source and 60 s on a dev tenant; default lag 2 minutes, overlap 30 s ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q12 | The feed's name and shape. **Decided in M6:** a new command, `plog feed`, search-based, with a state file to resume and size-based rotation ([ADR 0021](adr/0021-feed-complete-lagged-resumable.md)) | M6 ✅ |
 | Q13 | Do IDM events carry the AM transaction id (and in what form) when a journey calls IDM? **Answered in M8: yes**, with a suffix (`<id>/0/1`), so plog searches for the id's root; idm-core's lines only mention it in their text | done |
 | Q14 | What ESV applies, restarts and promotions look like in environment-access: 24 h on two tenants held only reads. **Answered in M8** for ESV writes, restarts and direct configuration sessions over 29 days ([research](research/paic-log-api.md#seen-live-in-m8)); no promotion was made in that time, so those are named from their path only | done |
-| Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` from the `ppp` package on Arch; Debian and Ubuntu ship one too): which runs depends on PATH order. The install scripts must put ours first or say so, and the docs should give `plog --version` as the check | M11 |
-| Q10 | Do the release binaries follow `HTTPS_PROXY`? Node's fetch doesn't unless `NODE_USE_ENV_PROXY=1`, and Node 22.12 never does (tested in the M3 review); pctl's httpx does by default | M11 |
+| Q9 | `plog` is also the name of ppp's log viewer (`/usr/bin/plog` on Arch, Debian and Ubuntu when `ppp` is installed). **Answered in M11:** the install script says when the other one comes first in `PATH`, and how to change that; `plog --version` is the check | M11 ✅ |
+| Q10 | Company proxies. **Answered in M11:** the single programs follow `HTTPS_PROXY`; plog from npm turns on Node's own support (Node 24.14 and later), and says what to do on an older one ([ADR 0031](adr/0031-single-programs-with-bun.md)) | M11 ✅ |
 
 Q1 (the npm name) was decided in [ADR 0017](adr/0017-package-name.md). Q5–Q8 were settled by M4's live check ([ADR 0008](adr/0008-filter-on-the-tenant.md#amendment-m4-2026-12-21), [progress](progress.md#2026-12-21)): the noise list (pctl's and frodo's plus 6 observed, used only with `--split-noise`) and `noise.json`'s format; every source is JSON except idm-core, and one `--level` filter covers both kinds; comma-joined sources work in one request; a split fragment is a text event from a JSON source, and milliseconds are accepted.
 
@@ -130,6 +130,12 @@ Done ([progress](progress.md#2026-12-22), [ADR 0026](adr/0026-skill-install-both
 
 What an installed plog must not get wrong, found by reading the needs, the design and the CLI side by side ([progress](progress.md#2026-12-22)): split large events are joined for the analysis commands ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); output files are private and `plog-out/` ignores itself in git ([ADR 0028](adr/0028-output-files-are-private.md)); the skill is tried by both agents on a live sandbox; and, from that try, the baseline of `patterns` is a sample when it is too long to read ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
-### M11: first release ⬜
+### M11: first release 🔄
 
-`release.yml`, binaries, install scripts, checksums, CHANGELOG; a first install from the release page on Linux, macOS and Windows.
+Built and tried on Linux; not released yet ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)):
+
+- ✅ `release.yml`, the five single programs with the skill inside, install scripts, checksums, the 0.1.0 changelog; proxies and network errors that read the same in both.
+- ⬜ On GitHub: the `release` environment with a reviewer, and protection for `v*` tags.
+- ⬜ A rehearsal of the pipeline on Linux, macOS and Windows (everything since M3 has only run on Linux).
+- ⬜ `0.1.0-rc.1` to npm by hand, npm told to trust `release.yml`, then `0.1.0-rc.2` through the pipeline.
+- ⬜ Both installs tried by a person, then `v0.1.0`, with the date in the changelog and the README's status line up to date.

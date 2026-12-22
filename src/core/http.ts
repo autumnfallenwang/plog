@@ -2,6 +2,7 @@ import { VERSION } from "../version";
 import { ApiError } from "./exit";
 import type { Io } from "./io";
 import { parseJsonQuietly } from "./json";
+import { proxyVariable } from "./network";
 
 /**
  * Every request plog makes goes through here: a 60 s timeout (the tenant's own limit), retries
@@ -72,25 +73,61 @@ function waitMs(attempt: number, now: number, headers?: Headers, status?: number
 const BLOCKED = "the system doesn't let plog use the network";
 const SANDBOX =
   "An agent's sandbox often blocks the network: allow it for plog, or run the command outside the sandbox.";
+const NO_HOST = "host not found";
+const TLS = "TLS error";
 
 /** A short reason for a failed fetch, without the URL (it's printed separately). */
 function networkReason(e: unknown): { reason: string; retry: boolean } {
   if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
     return { reason: "no answer within 60 s", retry: true };
   }
-  const cause = e instanceof Error ? (e.cause as NodeJS.ErrnoException | undefined) : undefined;
-  const code = cause?.code;
+  let code: string | undefined;
+  let text = "";
+  let at = e as { code?: unknown; message?: unknown; cause?: unknown } | undefined;
+  for (; at; at = at.cause as typeof at) {
+    if (typeof at.code === "string") code ??= at.code; // undici also has numbers here
+    text += ` ${at.message}`;
+  }
+  // Node: "Proxy response (403) !== 200 when HTTP Tunneling"; Bun: "Proxy refused to open a tunnel: 403 …".
+  const refused = /\bproxy re(?:sponse|fused)\b[^\d]*(\d{3})\b/i.exec(text)?.[1];
+  if (refused) return { reason: `the proxy refused: HTTP ${refused}`, retry: refused >= "500" };
+  if (code === "ERR_PROXY_INVALID_CONFIG") {
+    return { reason: "the proxy's address isn't a URL", retry: false };
+  }
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
-    return { reason: "host not found", retry: code === "EAI_AGAIN" };
+    return { reason: NO_HOST, retry: code === "EAI_AGAIN" };
   }
   // What a sandbox without network gives a program that tries (Codex's: live).
   if (code === "EPERM" || code === "EACCES") {
     return { reason: `${BLOCKED} (${code})`, retry: false };
   }
-  if (code?.startsWith("ERR_TLS") || code?.includes("CERT")) {
-    return { reason: `TLS error (${code})`, retry: false };
+  if (code?.startsWith("ERR_TLS") || code?.includes("CERT") || code?.startsWith("UNABLE_TO_")) {
+    return { reason: `${TLS} (${code})`, retry: false };
   }
   return { reason: code ?? (e instanceof Error ? e.message : String(e)), retry: true };
+}
+
+/** What to do about it; undefined when trying again was all there was to do. */
+function networkHint(io: Io, reason: string, host: string): string | undefined {
+  if (reason.startsWith(TLS)) {
+    return "This machine doesn't trust the certificate it got. Where a company inspects https traffic, set NODE_EXTRA_CA_CERTS to the company's CA file (PEM).";
+  }
+  if (reason.startsWith(BLOCKED)) return SANDBOX;
+  const proxy = proxyVariable(io.env);
+  if (proxy && io.usesProxy) {
+    return `${proxy} is set, so plog goes through that proxy, except to hosts in NO_PROXY. Check that it runs and lets you reach ${host}; an agent's sandbox can be such a proxy, and needs the host allowed.`;
+  }
+  if (proxy) {
+    return `${proxy} is set, but this Node (${process.version}) doesn't use it by itself: use Node 24.14 or later, or set NODE_USE_ENV_PROXY=1 on Node 22.21 or later. See: plog help config`;
+  }
+  const other = ["ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"].find((v) => io.env[v]);
+  if (other) {
+    return `${other} is set, but only HTTPS_PROXY counts for https addresses: set that one if you need the proxy.`;
+  }
+  if (reason === NO_HOST) {
+    return `Check the platform URL in the profile (plog conn show <name>) and your network. ${SANDBOX}`;
+  }
+  return undefined;
 }
 
 function show(url: string): string {
@@ -148,28 +185,12 @@ export async function send(io: Io, req: HttpRequest, options: HttpOptions): Prom
       json: parsed.ok ? parsed.value : undefined,
     };
   }
-  const proxy = network ? unusedProxy(io.env) : undefined;
   throw new ApiError({
     message: `couldn't get ${options.what} from ${host}: ${last.replace(/\.$/, "")}.`,
-    why: proxy
-      ? `${proxy} is set, but plog didn't go through it: Node's fetch ignores proxy variables unless NODE_USE_ENV_PROXY=1 is also set, which newer Node versions support (22.12 doesn't). See: plog help config`
-      : last.startsWith(BLOCKED)
-        ? SANDBOX
-        : last === "host not found"
-          ? `Check the platform URL in the profile (plog conn show <name>) and your network. ${SANDBOX}`
-          : `plog tried ${tries} times with backoff; the tenant or the network may be down, or other readers are using up the rate limit.`,
+    why:
+      (network ? networkHint(io, last, host) : undefined) ??
+      `plog tried ${tries} times with backoff; the tenant or the network may be down, or other readers are using up the rate limit.`,
   });
-}
-
-/**
- * A proxy variable that is set while Node's fetch won't use it. httpx (pctl) follows these by
- * default; Node's fetch follows them only with NODE_USE_ENV_PROXY=1 (Node 22.12 can't at all).
- */
-function unusedProxy(env: Readonly<Record<string, string | undefined>>): string | undefined {
-  if (env.NODE_USE_ENV_PROXY === "1") return undefined;
-  return ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].find(
-    (v) => env[v],
-  );
 }
 
 async function pause(

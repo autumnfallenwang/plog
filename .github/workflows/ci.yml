@@ -1,11 +1,9 @@
 name: CI
 
-# Not on every push: on release tags, on pull requests (Dependabot's included), by hand
-# (Actions tab, or: gh workflow run ci.yml), and from other workflows (release.yml, M7).
+# Not on every push: on pull requests (Dependabot's included), by hand (Actions tab, or:
+# gh workflow run ci.yml), and as a part of every release (release.yml, started by a version tag).
 # Between releases, run `pnpm lint && pnpm typecheck && pnpm test` before pushing.
 on:
-  push:
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
   workflow_call:

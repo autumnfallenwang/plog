@@ -144,7 +144,8 @@ export async function runInstall(ctx: RunContext): Promise<ExitCode> {
     });
   }
   const bundle = bundledSkill();
-  const steps = places(io, c).map((p) => planInstall(io, p, c, bundle, link));
+  const folder = link ? needFolder(bundle, "--link", "plog skill install --global") : undefined;
+  const steps = places(io, c).map((p) => planInstall(io, p, c, bundle, folder));
   carryOut(io, steps);
 
   const warnings = c.scope === "project" ? hiddenBy(io, c, bundle) : [];
@@ -159,16 +160,25 @@ export async function runInstall(ctx: RunContext): Promise<ExitCode> {
   return ExitCode.Done;
 }
 
-function planInstall(io: Io, place: Place, c: Choice, bundle: Bundle, link: boolean): Step {
+/** The skill's own folder, which a single program doesn't have. */
+function needFolder(bundle: Bundle, option: string, instead: string): string {
+  if (bundle.dir !== undefined) return bundle.dir;
+  throw new UsageError({
+    message: `${option} needs plog from npm.`,
+    why: "This plog is a single program that carries the skill inside, so there is no folder to point to.",
+    tries: [instead],
+  });
+}
+
+/** With `link`, a folder: the place becomes a link to it. */
+function planInstall(io: Io, place: Place, c: Choice, bundle: Bundle, link?: string): Step {
   const { dir, found } = place;
   const command = "plog skill install";
-  const write = link
-    ? () => linkSkill(dir, bundle.dir)
-    : () => writeSkill(dir, new Map(bundle.files));
+  const write = link ? () => linkSkill(dir, link) : () => writeSkill(dir, new Map(bundle.files));
   const forced = `${command}${c.flags}${link ? " --link" : ""} --force`;
 
   const done: Pick<Step, "action" | "to"> = link
-    ? { action: "linked", to: bundle.dir }
+    ? { action: "linked", to: link }
     : { action: found.kind === "skill" ? "updated" : "installed" };
 
   if (place.same) return { place, action: "linked", to: skillDir(io, place.same, c.scope) };
@@ -176,7 +186,8 @@ function planInstall(io: Io, place: Place, c: Choice, bundle: Bundle, link: bool
     case "absent":
       return { place, ...done, run: write };
     case "link":
-      if (real(found.to) === real(bundle.dir)) return { place, action: "linked", to: found.to };
+      if (bundle.dir && real(found.to) === real(bundle.dir))
+        return { place, action: "linked", to: found.to };
       if (c.force) return { place, ...done, run: write };
       return refuse(io, place, command, `is a link to ${shownDir(io, found.to)}.`, [forced]);
     case "other":
@@ -337,7 +348,11 @@ export async function runList(ctx: RunContext): Promise<ExitCode> {
 /* ---------- show ---------- */
 
 export async function runShow(ctx: RunContext): Promise<ExitCode> {
-  const { dir, files } = bundledSkill();
-  ctx.io.out(ctx.opts.path ? `${dir}\n` : (files.get("SKILL.md") as string));
+  const bundle = bundledSkill();
+  ctx.io.out(
+    ctx.opts.path
+      ? `${needFolder(bundle, "--path", "plog skill show")}\n`
+      : (bundle.files.get("SKILL.md") as string),
+  );
   return ExitCode.Done;
 }

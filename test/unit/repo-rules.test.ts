@@ -45,7 +45,15 @@ describe("package.json", () => {
 });
 
 describe("no real tenant data in the repo (SECURITY.md)", () => {
-  const skip = new Set(["node_modules", ".git", "dist", "coverage", "plog-out", "private"]);
+  const skip = new Set([
+    "node_modules",
+    ".git",
+    "dist",
+    "coverage",
+    "plog-out",
+    "private",
+    "release",
+  ]);
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

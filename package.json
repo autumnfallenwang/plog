@@ -34,6 +34,9 @@
   "engines": {
     "node": ">=22.12"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "packageManager": "pnpm@10.29.3",
   "scripts": {
     "dev": "tsx src/cli.ts",
@@ -45,6 +48,8 @@
     "lint:fix": "biome check --write .",
     "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts skills docs .github .githooks .claude README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md CLAUDE.md",
     "check:outgoing": "tsx scripts/check-outgoing.ts",
+    "release:build": "pnpm build && tsx scripts/release.ts programs && tsx scripts/release.ts pack",
+    "release:try": "node scripts/try-release.mjs release/files",
     "prepare": "node scripts/setup-hooks.mjs",
     "prepack": "pnpm build"
   },

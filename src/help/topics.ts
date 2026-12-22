@@ -61,10 +61,11 @@ plog never stores admin passwords. pctl's own option names that plog changed (co
 --config) get an error that names plog's option and shows the fixed command.
 
 PROXIES
-plog calls the tenant with Node's built-in fetch, which ignores HTTPS_PROXY and HTTP_PROXY (pctl's
-HTTP library follows them). On a newer Node, also set NODE_USE_ENV_PROXY=1; Node 22.12 has no such
-switch. A request that fails while a proxy variable is set says so. Every request carries the
-User-Agent plog/<version>, so the tenant's own access logs can tell plog's requests apart.
+plog goes through the proxy in HTTPS_PROXY, except to hosts in NO_PROXY. The single programs always
+can; plog from npm needs Node 24.14 or later, or NODE_USE_ENV_PROXY=1 on Node 22.21 or later. A
+request that fails while a proxy is set says which of these it was. Where a company inspects https
+traffic, set NODE_EXTRA_CA_CERTS to its CA file (PEM). Every request carries the User-Agent
+plog/<version>, so the tenant's own access logs can tell plog's requests apart.
 
 EXAMPLES
   plog conn add dev --platform <url> --log-api-key <key-id> --log-api-secret <secret>

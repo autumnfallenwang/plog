@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { createInterface } from "node:readline/promises";
+import { systemNetwork } from "./network";
 
 /**
  * Everything a command touches outside its own memory: output streams, environment, network,
@@ -15,6 +16,8 @@ export interface Io {
   stdinIsTTY: boolean;
   /** HTTP. Tests pass a fake tenant. */
   fetch: typeof globalThis.fetch;
+  /** Whether fetch goes through the proxy named in HTTPS_PROXY (an older Node's doesn't). */
+  usesProxy: boolean;
   /** The clock. */
   now(): Date;
   /** Waits between retries. Tests record the wait instead of waiting. */
@@ -32,6 +35,7 @@ export interface Io {
 }
 
 export function processIo(): Io {
+  const network = systemNetwork(process.env);
   return {
     out: (text) => {
       process.stdout.write(text);
@@ -41,7 +45,8 @@ export function processIo(): Io {
     },
     env: process.env,
     stdinIsTTY: Boolean(process.stdin.isTTY),
-    fetch: (input, init) => globalThis.fetch(input, init),
+    fetch: network.fetch,
+    usesProxy: network.usesProxy,
     now: () => new Date(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     ask: async (question) => {

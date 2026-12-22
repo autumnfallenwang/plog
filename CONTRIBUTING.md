@@ -15,7 +15,7 @@ plog is small and moves one release at a time ([plan](docs/plan.md)). Issues and
 4. **Commit, push and open the pull request** once the change is complete; `main` moves only by merged pull requests with green CI.
 5. **The sensitive check before anything goes out:** `pnpm check:outgoing` reads the commits about to be pushed (messages, paths, added lines, branch name) and refuses tenant hosts, emails, tokens and keys, the names in your own `private/sensitive-words.txt`, and the values in your local pctl and plog profiles. `pnpm install` turns on the pre-push git hook (`.githooks/pre-push`) that runs it on every push.
 
-Claude Code sessions follow the same flow from [CLAUDE.md](CLAUDE.md); the project settings (`.claude/settings.json`) make commits, pushes, merges and pull requests ask first, and refuse commits on `main`.
+Claude Code sessions follow the same flow from [CLAUDE.md](CLAUDE.md); the project settings (`.claude/settings.json`) make pushes, merges and pull requests ask first, and refuse commits on `main`.
 
 ## Working rules
 

@@ -32,26 +32,64 @@ describe("send (every request plog makes)", () => {
     expect(tenant.requests[0]?.headers["user-agent"]).toBe(`plog/${VERSION}`);
   });
 
-  it("says when a proxy variable is set that Node's fetch didn't use", async () => {
-    const tenant = fakeTenant();
-    const io = memoryIo({ HTTPS_PROXY: "http://proxy.example.com:3128" }, { fetch: tenant.fetch });
-    const e = await get(io, "https://nowhere.example.com/monitoring/logs/sources").catch((x) => x);
-    expect(e.why).toMatch(
-      /^HTTPS_PROXY is set, but plog didn't go through it: .*NODE_USE_ENV_PROXY=1/,
-    );
-    // Not when NODE_USE_ENV_PROXY=1 is set (the proxy was used), nor for an HTTP answer.
-    const used = memoryIo(
-      { HTTPS_PROXY: "http://proxy.example.com:3128", NODE_USE_ENV_PROXY: "1" },
-      { fetch: tenant.fetch },
-    );
-    const e2 = await get(used, "https://nowhere.example.com/x").catch((x) => x);
-    expect(e2.why).toMatch(/platform URL/);
-    const busy = fakeTenant({
-      failures: [{ path: "/monitoring/logs/sources", status: 503, times: 9 }],
+  describe("behind a proxy (ADR 0031)", () => {
+    const HTTPS_PROXY = "http://proxy.example.com:3128";
+    const whyOf = async (env: Record<string, string>, usesProxy: boolean) => {
+      const io = memoryIo(env, { fetch: fakeTenant().fetch, usesProxy });
+      return (await get(io, "https://nowhere.example.com/x").catch((x) => x)).why as string;
+    };
+
+    it("says that it went through the proxy, or that this Node can't", async () => {
+      expect(await whyOf({ HTTPS_PROXY }, true)).toMatch(
+        /^HTTPS_PROXY is set, so plog goes through .*NO_PROXY.*reach nowhere\.example\.com/,
+      );
+      expect(await whyOf({ https_proxy: HTTPS_PROXY }, false)).toMatch(
+        /^https_proxy is set, but this Node \(v[\d.]+\) doesn't .*Node 24\.14 .*NODE_USE_ENV_PROXY=1/,
+      );
+      expect(await whyOf({ ALL_PROXY: HTTPS_PROXY }, true)).toMatch(
+        /^ALL_PROXY .*only HTTPS_PROXY/,
+      );
+      expect(await whyOf({}, true)).toMatch(/platform URL/);
     });
-    const io3 = memoryIo({ HTTPS_PROXY: "http://proxy.example.com:3128" }, { fetch: busy.fetch });
-    const e3 = await get(io3).catch((x) => x);
-    expect(e3.why).not.toMatch(/HTTPS_PROXY/);
+
+    it("doesn't mention it when the tenant itself answered", async () => {
+      const busy = fakeTenant({
+        failures: [{ path: "/monitoring/logs/sources", status: 503, times: 9 }],
+      });
+      const e = await get(memoryIo({ HTTPS_PROXY }, { fetch: busy.fetch })).catch((x) => x);
+      expect(e.why).not.toMatch(/PROXY/);
+    });
+
+    it("copes with a number as an error's code, as Node gives behind a proxy", async () => {
+      const fetch = async () => {
+        const cause = Object.assign(new Error("Request was cancelled."), { code: 0 });
+        throw new TypeError("fetch failed", { cause });
+      };
+      const e = await get(memoryIo({ HTTPS_PROXY }, { fetch })).catch((x) => x);
+      expect(e.message).toMatch(/fetch failed\.$/);
+      expect(e.why).toMatch(/^HTTPS_PROXY is set/);
+    });
+
+    it.each([
+      // Node wraps it twice, and one of the wrappers has a number as its code.
+      ["Node", "Proxy response (403) !== 200 when HTTP Tunneling", 403, 1],
+      ["Bun", "Proxy refused to open a tunnel: 407 Proxy Authentication Required", 407, 1],
+      ["a busy one", "Proxy response (503) !== 200 when HTTP Tunneling", 503, 4],
+    ])("says that the proxy refused: %s", async (_, message, status, tries) => {
+      let calls = 0;
+      const fetch = async () => {
+        calls++;
+        const inner = Object.assign(new Error(message), { code: "UND_ERR_ABORTED" });
+        const middle = Object.assign(new Error("Request was cancelled.", { cause: inner }), {
+          code: 0,
+        });
+        throw new TypeError("fetch failed", { cause: middle });
+      };
+      const e = await get(memoryIo({ HTTPS_PROXY }, { fetch })).catch((x) => x);
+      expect(e.message).toContain(`the proxy refused: HTTP ${status}`);
+      expect(e.why).toMatch(/^HTTPS_PROXY is set/);
+      expect(calls).toBe(tries);
+    });
   });
 
   it("doesn't retry a host that doesn't exist, and says to check the platform", async () => {
@@ -105,13 +143,18 @@ describe("send (every request plog makes)", () => {
     expect(e.why).toMatch(/platform URL.*sandbox/);
   });
 
-  it("doesn't retry a TLS error", async () => {
+  it.each([
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  ])("doesn't retry a TLS error, and says how to trust a company's CA: %s", async (network) => {
     const tenant = fakeTenant({
-      failures: [{ path: "/monitoring/logs/sources", network: "ERR_TLS_CERT_ALTNAME_INVALID" }],
+      failures: [{ path: "/monitoring/logs/sources", network }],
     });
     const io = memoryIo({}, { fetch: tenant.fetch });
     const e = await get(io).catch((x) => x);
-    expect(e.message).toMatch(/TLS error \(ERR_TLS_CERT_ALTNAME_INVALID\)/);
+    expect(e.message).toContain(`TLS error (${network})`);
+    expect(e.why).toMatch(/NODE_EXTRA_CA_CERTS/);
     expect(tenant.requests).toHaveLength(1);
   });
 

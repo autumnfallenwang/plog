@@ -7,7 +7,7 @@ plog is a CLI for PingOne Advanced Identity Cloud logs, for coding agents first.
 1. **Branch first.** Every feature, fix or docs change starts on its own branch from an up-to-date `main`: `git switch -c feat/<name>` (or `fix/`, `docs/`, `chore/`). Never commit on `main`; a hook refuses it.
 2. **Docs before code.** Update the docs the change touches (design, plan, the help spec, `docs/`). A decision gets an ADR from [the template](docs/adr/0000-template.md) and a line in the README's decision table; every change gets a dated entry in [progress.md](docs/progress.md).
 3. **Finish locally.** Build, then run `pnpm lint`, `pnpm typecheck`, `pnpm test` (on Node 22.12 too when the change could depend on Node), `pnpm check:secrets` and `pnpm check:outgoing`. Report the results as they are.
-4. **No commit, push, merge or pull request without the user's OK** in this conversation, each time. The project settings make each of those commands ask; don't work around that.
+4. **No commit, push, merge or pull request without the user's OK** in this conversation, each time. The project settings make push, merge and pull request commands ask as well (a commit has no prompt of its own, so ask in words); don't work around that. The same goes for a version tag, a CI run and anything on npm.
 5. **The sensitive check before anything goes out.** `pnpm check:outgoing` must pass before a push or merge. The pre-push git hook and the Claude hook run it too, and refuse on any finding.
 
 ## Never in the repo, a commit message, a branch name or a pull request
@@ -30,4 +30,5 @@ Real tenant names, hosts, ids, keys, tokens, secrets, emails or log content, and
 | The agent skill | `skills/plog/`: `SKILL.md` and `recipes.md` by hand, the rest written by `pnpm build` (`scripts/gen-skill.ts`) |
 | Tests and the fake tenant | `test/` (`test/fixtures/tenant.ts`) |
 | The checks | `scripts/check-no-secrets.ts` (generic patterns), `scripts/check-outgoing.ts` (what's about to go out) |
+| Releases | `.github/workflows/release.yml`, `scripts/release.ts`, `scripts/try-release.mjs`, `scripts/install/`; how: [development.md](docs/development.md#release-and-distribution) |
 | The guards | `.claude/settings.json` + `scripts/guard-bash.mjs` (for Claude), `.githooks/pre-push` (for everyone; `pnpm install` turns it on) |

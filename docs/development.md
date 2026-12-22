@@ -12,13 +12,13 @@ How plog is built, tested, documented and released. It borrows the dev, docs, li
 | home apps | script names `dev`, `build`, `test`, `test:fast`, `typecheck`, `lint`, `lint:fix` | muscle memory across repos |
 | home apps | README + `docs/plan.md` + `docs/progress.md` + `docs/adr/NNNN-*.md` from a template; rule: a decision → ADR, plan updated, progress logged | simple ADRs and md progress, nothing heavier |
 | home apps | a gitignored `private/` folder for notes about live environments | keeps tenant names out of a repo that may go public |
-| home apps (`@homeportal/client`) | a version tag → CI checks the tag matches `package.json`, tests, `pnpm pack` → `gh release create` with the `.tgz`; consumers install by the release URL | no registry needed |
+| home apps (`@homeportal/client`) | a version tag → CI checks the tag matches `package.json`, tests, `pnpm pack` → `gh release create` with the `.tgz`; consumers install by the release URL | the start of our release pipeline |
 | common TS CLI practice (frodo-cli does the same) | `commander` for commands, `tsup` to bundle the CLI, `bin` pointing at the bundle | small, widely used; nothing frodo-specific |
 | practice seen in frodo-cli | **snapshot tests of every command's `--help`** | the command surface is what agents depend on; a snapshot catches accidental changes |
 | practice seen in frodo-lib | tests against **recorded API responses** (our own recordings) instead of a live tenant | CI needs no tenant or secrets |
-| practice seen in frodo-cli | one release pipeline; npm under a scope with provenance (trusted publishing); `latest` and `next` dist-tags; per-OS binaries on GitHub Releases; `CHANGELOG.md` | the later public route |
+| practice seen in frodo-cli | one release pipeline; npm under a scope with provenance (trusted publishing); `latest` and `next` dist-tags; per-OS binaries on GitHub Releases; `CHANGELOG.md` | [ADR 0030](adr/0030-one-tag-to-npm-and-github.md) |
 
-Not borrowed: turbo and workspaces (one package, so no monorepo), Docker/Helm/Argo (nothing to deploy), macOS signing and a Homebrew tap (later, only if people outside the team use it), skills and agent configs for developing plog (the product skill is separate, below).
+Not borrowed: turbo and workspaces (one package, so no monorepo), Docker/Helm/Argo (nothing to deploy), a Homebrew tap, and a paid certificate for macOS (it can come later), skills and agent configs for developing plog (the product skill is separate, below).
 
 ## Repo layout
 
@@ -36,6 +36,7 @@ plog/
 │   │                       # credentials, fromfile (pctl YAML), http (timeout, retries), jwt, auth (token grant),
 │   │                       # logapi (source list; windows, paging, pacing, tail dedupe later), suggestions,
 │   │                       # sensitive-data patterns; later output, time
+│   ├── single.ts           # the bin of the single programs: cli.ts with the skill inside (ADR 0031)
 │   └── index.ts            # library exports: the "one core" a later MCP could reuse
 ├── test/
 │   ├── unit/               # core logic, help lint, repo rules (no @rockcarver, no secrets)
@@ -45,7 +46,7 @@ plog/
 ├── skills/plog/            # the official agent skill, shipped in every release
 │   ├── SKILL.md
 │   └── references/         # recipes.md; generated: commands.md, filters.md, paic-facts.md
-├── scripts/                # check-no-secrets.ts (M2), record-fixtures.ts (M4), gen-skill.ts (M10)
+├── scripts/                # check-no-secrets.ts, check-outgoing.ts, gen-skill.ts, release.ts, try-release.mjs, install/
 ├── docs/
 │   ├── design.md           # what v0.1 is and how it behaves
 │   ├── plan.md             # v0.1 in/out, open questions, milestones (✅ ⬜ 🔄)
@@ -83,7 +84,7 @@ plog/
     "lint:fix": "biome check --write .",
     "check:secrets": "tsx scripts/check-no-secrets.ts src test scripts docs .github README.md …",
     "prepack": "pnpm build",
-    "binaries": "bash scripts/binaries.sh"     // M7; bun build --compile for the 5 targets
+    "release:build": "…", "release:try": "…"   // the files of a release, and a try of them (below)
   },
   "dependencies": { "commander": "…", "yaml": "…" },  // yaml (M3) reads pctl's files; signing uses WebCrypto
                                                        // and checks are hand-written, so no jose or zod
@@ -123,7 +124,7 @@ Pure-JavaScript dependencies only, so the single binaries stay simple.
 
 ## Feature flow
 
-Every change: a branch from an up-to-date `main` (`feat/`, `fix/`, `docs/`, `chore/`) → the docs and any ADR first → the code → locally `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:secrets`, `pnpm check:outgoing` → commit, push and a pull request once the change is complete → merged with green CI. Never a commit on `main`. Claude follows the same flow ([CLAUDE.md](../CLAUDE.md)) and asks before every commit, push, merge and pull request.
+Every change: a branch from an up-to-date `main` (`feat/`, `fix/`, `docs/`, `chore/`) → the docs and any ADR first → the code → locally `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:secrets`, `pnpm check:outgoing` → commit, push and a pull request once the change is complete → merged with green CI. Never a commit on `main`. Claude follows the same flow ([CLAUDE.md](../CLAUDE.md)) and asks in the conversation before every commit, push, merge and pull request.
 
 **The sensitive check** (`scripts/check-outgoing.ts`) runs before every push and merge: by the pre-push git hook (`.githooks/pre-push`, turned on by `pnpm install`) and by the Claude hook. It reads what is about to go out (each commit's message, the paths and lines it adds, the branch name) and looks for the generic patterns of `check:secrets`, the names in `private/sensitive-words.txt` (git-ignored, so the list never reaches the repo), and the values in the local pctl and plog profiles (hosts and their tenant part, key and account ids, secrets, private-key parts), read at check time and never printed. It reports where and what kind, never the value. CI's `check:secrets` stays the last line on GitHub; it can't know the private names, which is why the local check exists.
 
@@ -138,31 +139,39 @@ As decided in [ADR 0016](adr/0016-docs-flow.md):
 - **Rules:** a decision → ADR + plan updated + progress entry. A command or option change → help spec, skill and docs in the same commit (the help lint and skill lint enforce names). `CHANGELOG.md` gets one section per release.
 - `private/` (gitignored) holds notes that name real environments; the repo is public.
 
-## Release and distribution, in stages
+## Release and distribution
 
-**Stage 1, GitHub Releases (now; the repo is public):**
-- `release.yml` on a `v*` tag: the tag must match `package.json`; lint, typecheck, test; `pnpm pack` → `.tgz` (includes `skills/`), renamed from `autumnfallenwang-plog-<ver>.tgz` to `plog-<ver>.tgz` ([ADR 0017](adr/0017-package-name.md)); `plog-skill-<ver>.zip` of `skills/plog`; `bun build --compile` (the skill embedded, so `plog skill install` works from a binary too) for Linux x64/arm64, macOS arm64/x64, Windows x64; `SHA256SUMS`; `gh release create` with all of them (the homeportal client pattern).
-- Install: `curl -fsSL https://github.com/autumnfallenwang/plog/releases/latest/download/install.sh | sh`, or download a binary or the `.tgz` from the release page (`npm i -g ./plog-<ver>.tgz`). No login is needed: the repo is public.
-- Versions: semver, `0.x` until the v1 commands settle.
+One `v*` tag publishes the same version to npm and to the release page ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md)). Versions follow semver, `0.x` until the v1 commands settle; a pre-release is `0.1.0-rc.1`.
 
-**Release page assets (every release, both stages):**
+**The pipeline, `.github/workflows/release.yml`:**
 
-| Asset | For |
+1. **check:** the tag, `package.json` and the changelog agree, the tag is on `main`, and the `release` environment has a reviewer.
+2. **test:** CI on Linux, macOS and Windows (`ci.yml`).
+3. **build → sign → pack:** `pnpm build`, the test suite on Bun, the five programs ([ADR 0031](adr/0031-single-programs-with-bun.md)), a local signature for the macOS ones on a Mac, then the files below.
+4. **try:** `scripts/try-release.mjs` installs those files on each system, with the install script and with npm, and runs them against a pretend tenant, through a proxy, and in a folder with a planted `bunfig.toml` and `.env`.
+5. **publish:** waits for a person, then a draft release page, npm (trusted publishing, no token), and the page goes public. Each step can run again.
+
+`gh workflow run release.yml` runs 1 to 4 from `main` and publishes nothing: a rehearsal.
+
+**The files:**
+
+| File | For |
 |---|---|
-| `plog-<ver>-linux-x64.tar.gz`, `plog-<ver>-linux-arm64.tar.gz` | Linux binary (tar keeps the executable bit) |
-| `plog-<ver>-macos-arm64.tar.gz`, `plog-<ver>-macos-x64.tar.gz` | macOS binary |
-| `plog-<ver>-windows-x64.zip` | Windows `plog.exe` |
-| `plog-<ver>.tgz` | the npm package (`npm i -g ./plog-<ver>.tgz`) |
+| `plog-<ver>-linux-x64.tar.gz`, `-linux-arm64.tar.gz`, `-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | the program (tar keeps the executable bit), with the licences |
+| `plog-<ver>-windows-x64.zip` | `plog.exe` |
+| `plog-<ver>.tgz` | the npm package, the same file that goes to npm |
 | `plog-skill-<ver>.zip` | the skill alone, for agents on machines without plog |
-| `SHA256SUMS` | checksums for all of the above |
-| `install.sh`, `install.ps1` | one-line install |
+| `install.sh`, `install.ps1` | one-line install of this version |
+| `SHA256SUMS` | checksums of all of the above |
 
-`install.sh` / `install.ps1`: detect OS and CPU, download the matching archive, check it against `SHA256SUMS`, put `plog` in `~/.local/bin` (or `%LOCALAPPDATA%\plog`), print `plog --version`, and suggest `plog skill install`. Binaries are unsigned in stage 1: macOS needs `xattr -d com.apple.quarantine plog` after a browser download (not after `gh` or `curl`).
+**To release:**
 
-**Stage 2, npm (when the package is ready for it):**
-- The release page and its assets stay; npm is added as another way in.
-- npm under a scope, published by GitHub Actions with trusted publishing (`id-token: write`) and provenance; prereleases on a `next` dist-tag.
-- Homebrew tap and macOS signing only on demand.
+1. On a branch: the version in `package.json`, the date in the changelog (`## 0.1.0 (YYYY-MM-DD)`; a pre-release needs none), then `pnpm build` and `pnpm vitest run -u` for the version in the skill and the snapshots.
+2. The usual checks, the merge into `main`, and a rehearsal.
+3. `git tag v<version> && git push origin v<version>`.
+4. Approve the `release` environment in the run, on GitHub.
+
+**On your machine** (Linux, with `zip`): `BUN=<path to that Bun> pnpm release:build`, then `pnpm release:try`. `.bun-version` names the version; another one is refused.
 
 ## Safeguards that matter for this tool
 

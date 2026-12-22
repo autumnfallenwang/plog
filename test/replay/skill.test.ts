@@ -251,7 +251,7 @@ describe("links", () => {
       codex: "removed",
     });
     expect(existsSync(claude(home))).toBe(false);
-    expect(existsSync(join(bundledSkill().dir, "SKILL.md"))).toBe(true);
+    expect(existsSync(join(bundledSkill().dir as string, "SKILL.md"))).toBe(true);
   });
 
   it("respects a link from Claude Code's folder to Codex's, the older layout", async () => {

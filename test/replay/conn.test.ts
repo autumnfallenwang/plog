@@ -429,7 +429,8 @@ describe("conn list and show", () => {
     expect(env.json.service_account).toMatchObject({
       key_from: "PLOG_DEV_SA_JWK",
       key_id: null,
-      problem: "PLOG_DEV_SA_JWK isn't valid JSON (at character 1)",
+      // Bun's runtime doesn't say where.
+      problem: expect.stringMatching(/^PLOG_DEV_SA_JWK isn't valid JSON( \(at character 1\))?$/),
     });
   });
 

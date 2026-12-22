@@ -42,6 +42,7 @@ export function memoryIo(env: Record<string, string> = {}, overrides: Partial<Io
     fetch: async () => {
       throw new Error("no network in tests: pass a fake tenant's fetch");
     },
+    usesProxy: true,
     now: () => new Date(TEST_NOW),
     sleep: async (ms: number) => {
       io.waits.push(ms);

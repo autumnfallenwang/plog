@@ -33,7 +33,8 @@ export const SKILL_NAME = "plog";
 export type SkillFiles = ReadonlyMap<string, string>;
 
 export interface Bundle {
-  dir: string;
+  /** Missing in a single program, which carries the files inside (ADR 0031). */
+  dir?: string;
   files: SkillFiles;
   version: string;
   digest: string;
@@ -123,6 +124,13 @@ export function readFiles(dir: string): Map<string, string> {
 }
 
 let bundle: Bundle | undefined;
+
+/** For the single programs: the skill's files, from inside the program itself. */
+export function carrySkill(files: Readonly<Record<string, string>>): void {
+  const front = frontMatter(files["SKILL.md"] ?? "");
+  if (!front) throw new Error("the program was built without its skill");
+  bundle = { files: new Map(Object.entries(files)), version: front.version, digest: front.digest };
+}
 
 /** The copy that ships with this plog: `skills/plog` beside `dist` (or `src`). */
 export function bundledSkill(): Bundle {

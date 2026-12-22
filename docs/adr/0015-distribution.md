@@ -1,6 +1,6 @@
 # 0015: Distribution: GitHub Releases now, npm later
 
-- **Status:** accepted
+- **Status:** accepted; its npm part is replaced by [0030](0030-one-tag-to-npm-and-github.md)
 - **Date:** 2026-12-21
 
 ## Context

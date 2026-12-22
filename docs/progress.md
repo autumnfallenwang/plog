@@ -6,6 +6,14 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **M11, the first release: built and tried on Linux, nothing published** ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)).
+  - **npm and the release page from one tag.** `release.yml` tests on three systems, builds each file once, installs and runs those files on each system, and waits for a person before it publishes. Started by hand it's a rehearsal.
+  - **The single programs** (Bun 1.4.5, five systems, 40 to 55 MB to download) carry the skill. Found while trying them: Bun's default runs code named in a `bunfig.toml` in the current folder and reads its `.env`; both are off now, and a test plants them.
+  - **Proxies:** plog follows `HTTPS_PROXY` in the single programs and on Node 24.14 and later. Found on the way: a proxy that refuses gave Node errors with a number for a code, which plog's own error handling tripped over.
+  - **Network errors** name the same reason in both, and an untrusted certificate points at `NODE_EXTRA_CA_CERTS`.
+  - **Install scripts** check the checksum, start the program before they install it, leave another program named `plog` alone, and say when that one comes first in `PATH`.
+  - **Tried on Linux x64:** 33 checks on the installed program and the npm package, on Node 26 and 22.12; a program built without the two options fails them. The pipeline, the Windows script and the macOS programs have not run on their systems yet.
+
 - **`patterns` reads at most 20,000 events for its baseline, spread over the whole time** ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)), after the skill try showed an agent reading a whole day of a very busy source.
   - A baseline that fits is read as before. When the pace after a page says it won't, the time left is cut into parts and the first page of each is read: a made-up day of 43,000 errors takes 20 requests instead of 44, and every hour of it is in the sample.
   - The summary says so (`sampled`, the `baseline_sampled` warning), and the help, the skill and the recipes explain what `new` means then.
