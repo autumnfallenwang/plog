@@ -57,7 +57,7 @@ IDM changes come with a diff; for AM only the changed fields are known. Admins a
 plog patterns dev -c am-core,idm-core --level error --since 1h --baseline 1h
 ```
 
-Patterns the hour before didn't have are marked new. Take a `txid` from one and trace it. For a longer comparison ask one source at a time and add `--max-events 20000`: a source that logs thousands of errors an hour takes many minutes to read for a whole day.
+Patterns the hour before didn't have are marked new. Take a `txid` from one and trace it. "New today" works too, with a longer baseline (`--baseline 18h`): plog reads at most 20,000 events for it, spread over that time, and warns (`baseline_sampled`) when that was only a part.
 
 ## During a test
 

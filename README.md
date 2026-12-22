@@ -107,6 +107,7 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0026](docs/adr/0026-skill-install-both-here-update-uninstall.md) | `skill install` serves both agents in the current folder, updates in place, and has an uninstall |
 | [0027](docs/adr/0027-join-split-entries-when-analysing.md) | Large events the tenant stored in two entries are joined for the analysis commands, never in the files |
 | [0028](docs/adr/0028-output-files-are-private.md) | Output files are readable by their owner only, `feed`'s excepted; `plog-out/` ignores itself in git |
+| [0029](docs/adr/0029-patterns-baseline-is-a-sample.md) | On a tenant, the baseline of `patterns` is at most 20,000 events, spread over its time |
 
 ## License
 

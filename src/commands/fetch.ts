@@ -2,11 +2,14 @@ import { holdsText } from "../core/events";
 import { ApiError, UsageError } from "../core/exit";
 import { firstValue, onlyTextMatch, TEXT_SOURCES, usesFieldPath } from "../core/filters";
 import type { Io } from "../core/io";
-import { type LogApiTarget, type LogEvent, readLogs } from "../core/logapi";
+import { type LogApiTarget, type LogEvent, PAGE_SIZE, readLogs } from "../core/logapi";
 import { isNoise, type Noise } from "../core/noise";
 import { isFragment } from "../core/split";
-import { LAG_MS, MINUTE_MS, utc, type Window } from "../core/time";
+import { DAY_MS, LAG_MS, MINUTE_MS, utc, type Window } from "../core/time";
 import type { EventFile } from "./log-run";
+
+/** What a look back to compare with reads at most (ADR 0025, ADR 0029). */
+export const BASELINE_EVENTS = 20_000;
 
 /**
  * Reading stored events from the tenant, page by page, oldest first: what search does, shared by
@@ -21,6 +24,8 @@ export interface FetchPlan {
   filter?: string;
   txid?: string;
   maxEvents?: number;
+  /** Asked after each page while there is more: true stops there, and `leftAt` says where. */
+  leave?: (so: Fetched, at: Date) => boolean;
   /** The user's own -q, if any: a 500 on the first page is most often a filter problem. */
   query?: string;
 }
@@ -39,6 +44,10 @@ export interface Fetched {
   /** Timestamps of the first and last event kept. */
   first?: string;
   last?: string;
+  /** Where `leave` stopped it: everything before was read. */
+  leftAt?: Date;
+  /** Only a part was read, spread over the time (fetchSpread). */
+  sampled?: boolean;
   /** Why it stopped early; missing when it read everything. */
   reason?: string;
   /** The API error behind `reason`, to be thrown once the summary is printed. */
@@ -103,6 +112,14 @@ export async function fetchEvents(
       }
       if (r.reason) return r;
       const more = cookie !== null || i < plan.parts.length - 1;
+      if (more && plan.leave) {
+        // The API takes milliseconds: what else the last one held is passed over.
+        const at = cookie !== null && r.last ? new Date(Date.parse(r.last) + 1) : part.to;
+        if (plan.leave(r, at)) {
+          r.leftAt = at;
+          return r;
+        }
+      }
       if (plan.maxEvents !== undefined && r.events >= plan.maxEvents && more) {
         r.reason = `stopped at --max-events ${plan.maxEvents}`;
         return r;
@@ -116,6 +133,61 @@ export async function fetchEvents(
         );
       }
     } while (cookie);
+  }
+  return r;
+}
+
+/**
+ * At most `maxEvents` events that stand for the whole time (ADR 0029): all of them when they fit.
+ * Once the pace so far says they won't, the time left is cut into equal parts, one for each page
+ * still allowed, and the first page of each is read.
+ */
+export async function fetchSpread(
+  io: Io,
+  target: LogApiTarget,
+  plan: FetchPlan & { maxEvents: number },
+  sink: FetchSink,
+): Promise<Fetched> {
+  const most = plan.maxEvents;
+  const start = plan.parts[0]?.from.getTime() ?? 0;
+  const end = plan.parts.at(-1)?.to.getTime() ?? 0;
+  const leave = (so: Fetched, at: Date) =>
+    so.events * (end - at.getTime()) > (most - so.events) * (at.getTime() - start);
+  const r = await fetchEvents(io, target, { ...plan, leave }, sink);
+  if (r.leftAt === undefined || r.failure) return r;
+
+  const at = r.leftAt.getTime();
+  const parts = Math.ceil((most - r.events) / PAGE_SIZE);
+  if (parts > 0) {
+    io.err(
+      `too many events before the window to read them all: taking up to ${PAGE_SIZE.toLocaleString("en-US")} from each of ${parts} parts of it\n`,
+    );
+  }
+  const edge = (i: number) => (i === parts ? end : Math.floor(at + (i * (end - at)) / parts));
+  r.sampled = parts === 0;
+  for (let i = 0; i < parts; i++) {
+    const from = edge(i);
+    const to = Math.min(edge(i + 1), from + DAY_MS);
+    if (to <= from) continue;
+    const s = await fetchEvents(
+      io,
+      target,
+      {
+        ...plan,
+        query: undefined,
+        parts: [{ from: new Date(from), to: new Date(to) }],
+        maxEvents: Math.min(PAGE_SIZE, most - r.events),
+      },
+      sink,
+    );
+    r.events += s.events;
+    r.noise += s.noise;
+    r.fragments += s.fragments;
+    r.pages += s.pages;
+    r.first ??= s.first;
+    r.last = s.last ?? r.last;
+    if (s.failure) return { ...r, sampled: true, reason: s.reason, failure: s.failure };
+    if (s.reason !== undefined || to < edge(i + 1)) r.sampled = true;
   }
   return r;
 }
@@ -139,7 +211,8 @@ export interface Warning {
     | "field_filter_split"
     | "split_entries"
     | "text_filter_json"
-    | "unreadable_lines";
+    | "unreadable_lines"
+    | "baseline_sampled";
   message: string;
   [detail: string]: unknown;
 }

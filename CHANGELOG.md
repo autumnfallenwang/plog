@@ -15,5 +15,6 @@ All notable changes are listed here, one section per release. Versions follow [s
 - Large events the tenant stored in two entries are joined for `stats`, `patterns`, `trace`, `changes`, `watch` and `incident` (`joined` in the summary); the files keep both entries as sent.
 - Output files are readable by their owner only (`feed`'s keep the system's permissions, for shippers), and `plog-out/` ignores itself in git.
 - `changes` leaves out `HEAD` and `OPTIONS` requests; an error about a blocked network names the agent's sandbox as the likely reason.
+- `patterns --baseline <duration>` reads at most 20,000 events from a tenant, spread over the whole time when there are more, and says so (`sampled`, `baseline_sampled`).
 - Scaffold (M2): `plog --help`, every v0.1 command's help at three levels and as JSON, `plog help <topic>`, errors that teach. The commands themselves are not built yet.
 - Repository, design and decisions ([docs/progress.md](docs/progress.md)).

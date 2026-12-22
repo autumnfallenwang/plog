@@ -6,6 +6,12 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **`patterns` reads at most 20,000 events for its baseline, spread over the whole time** ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)), after the skill try showed an agent reading a whole day of a very busy source.
+  - A baseline that fits is read as before. When the pace after a page says it won't, the time left is cut into parts and the first page of each is read: a made-up day of 43,000 errors takes 20 requests instead of 44, and every hour of it is in the sample.
+  - The summary says so (`sampled`, the `baseline_sampled` warning), and the help, the skill and the recipes explain what `new` means then.
+  - Tests for the limit, a baseline that fits, a burst at the start, a quiet month, a tenant that fails halfway and a saved file; 13 faults put in on purpose were all caught.
+  - **Live** (sandbox, read-only): the question that had run out of time, the last 30 minutes against the 18 hours before, takes 71 s and 34 requests, 20 of them for the baseline. The 20,000 events come from every one of the 18 hours, in order and none twice.
+
 - **A last look for gaps before the release:** the needs, the design and the CLI read side by side. Every planned command is there; two things an installed plog must not get wrong were not.
   - **Large events stored in two entries are joined for the analysis commands** ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)). With a made-up change stored that way, `changes` and `incident` had left it out and only warned about fragments. A sandbox held no such event to compare with (29 days of config, up to 3 days of the AM sources, 12 hours of idm-core), so a join has to prove itself: the two texts must make one JSON object, close in time, with no second candidate.
   - **Output files are their owner's only, and `plog-out/` ignores itself in git** ([ADR 0028](adr/0028-output-files-are-private.md)); `feed`'s files stay readable for shippers.

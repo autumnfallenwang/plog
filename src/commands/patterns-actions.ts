@@ -14,7 +14,7 @@ import { savedEvents, savedFiles } from "../core/saved";
 import { joinSplit } from "../core/split";
 import { parseDuration, RETENTION_MS, utc, type Window } from "../core/time";
 import type { RunContext } from "../help/spec";
-import { wholeNumber } from "./fetch";
+import { BASELINE_EVENTS, type Warning, wholeNumber } from "./fetch";
 import { finish, type InputOptions, inputSummary, openInput, readOptions } from "./input";
 import { resolvePath, shown, word, writeJsonFile } from "./log-run";
 
@@ -72,7 +72,10 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
   const query = { ...asked, txid: o.txid, query: o.query };
 
   // The baseline first, so a pattern's first message in the window can be called new.
-  let baselineRead: { from?: string; to?: string; file: string; truncated: boolean } | undefined;
+  let baselineRead:
+    | { from?: string; to?: string; file: string; truncated: boolean; sampled?: boolean }
+    | undefined;
+  const caveats: Warning[] = [];
   if (baseline) {
     const c = collect("baseline");
     if (baseline.files) {
@@ -80,12 +83,15 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
       baselineRead = { file: baseline.shown, truncated: false };
     } else {
       const window = baseline.window as Window;
-      const r = await input.read({ ...query, window, file: "baseline.jsonl" }, c.event);
+      const spread = asked.maxEvents ?? BASELINE_EVENTS;
+      const r = await input.read({ ...query, window, spread, file: "baseline.jsonl" }, c.event);
+      if (r.sampled) caveats.push(sampledWarning(r.events, o.baseline as string));
       baselineRead = {
         from: utc(window.from),
         to: utc(window.to),
         file: r.file,
         truncated: r.truncated,
+        ...(r.sampled ? { sampled: true } : {}),
       };
     }
     c.end();
@@ -124,7 +130,10 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
   const lead = fresh.find((p) => p.txid) ?? ranked.find((p) => p.txid);
   const inTop = shownPatterns.reduce((n, p) => n + p.count, 0);
   printCompact(io, {
-    ...inputSummary(ctx, input, asked, o, read),
+    ...inputSummary(ctx, input, asked, o, {
+      ...read,
+      warnings: [...read.warnings, ...caveats],
+    }),
     messages,
     ...(excluded ? { left_out: leftOut } : {}),
     patterns: ranked.length,
@@ -161,6 +170,15 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
     }
     return next;
   }
+}
+
+/** The baseline held more than plog reads for one (ADR 0029). */
+function sampledWarning(events: number, span: string): Warning {
+  return {
+    code: "baseline_sampled",
+    message: `the ${span.trim()} before the window hold too many events to read them all, so plog compared with ${events.toLocaleString("en-US")} spread over that time: a rare pattern marked new may have been there too, and the baseline counts are of that sample; a larger --max-events reads more, of the window as well`,
+    events,
+  };
 }
 
 const MAX_TEMPLATE = 300;

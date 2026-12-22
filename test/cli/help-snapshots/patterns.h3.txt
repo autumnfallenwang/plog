@@ -28,6 +28,8 @@ OPTIONS
                                [required: with --from, unless --since]
       --baseline <span>        Compare with the time just before the window (a duration: 1h, 1d) or
                                with a saved file (a path); patterns it doesn't have are marked new.
+                               A tenant is asked for at most 20,000 events (or --max-events), spread
+                               over that time.
       --exclude-logger <list>  Leave out these loggers, comma-separated; * matches anything
                                (scripts.*).
       --top <n>                Patterns to show, most frequent first; patterns.json has all of them.
@@ -93,8 +95,10 @@ OUTPUT FIELDS
   left_out                      with --exclude-logger, messages it left out
   patterns                      how many different patterns there are
   not_grouped                   messages after the first 5,000 patterns that fit none
-  vs_baseline                   {from, to, file, messages, new, gone}: gone counts baseline patterns
-                                not seen in the window
+  vs_baseline                   {from, to, file, truncated, sampled, messages, new, gone}: sampled
+                                is true when the baseline held too many events and only a part,
+                                spread over it, was read; gone counts its patterns not seen in the
+                                window
   top_covers                    the share of messages the top list accounts for
   top                           {count, baseline, new, source, level, logger, template, cause,
                                 first, last, txid}
@@ -111,6 +115,8 @@ EXIT CODES
   5  truncated, with --strict
 
 NOTES
+  - With the baseline_sampled warning, a rare pattern marked new may have been there before, and the
+    baseline counts are those of the sample.
   - In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON
     value with those keys, and <*> is a word that differs between messages.
   - cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.

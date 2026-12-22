@@ -251,6 +251,127 @@ describe("plog patterns", () => {
     expect(r.json.also_new[0].template).toContain("Script <*>");
   });
 
+  describe("a baseline too busy to read whole (ADR 0029)", () => {
+    const argv = ["patterns", "dev", "-c", "am-core", "--level", "error", "--since", "30m"];
+    /** An error every 2 seconds for 24 hours, and near the end of each hour one that is rare. */
+    const DAY = 24 * 60;
+    const busy = byTime([
+      ...series((DAY * 60) / 2, (t) => amMessage(t, "Mapping is not ready"), 30, 2),
+      ...Array.from({ length: 24 }, (_, i) => amMessage(ago(35 + i * 60), `Nightly job ${i} late`)),
+      amMessage(ago(5), "Mapping is not ready"),
+      amMessage(ago(4), "Widget broke"),
+    ]);
+    const asked = (tenant: ReturnType<typeof fakeTenant>) =>
+      tenant.requests.filter((q) => q.url.includes("/monitoring/logs?")).map((q) => new URL(q.url));
+
+    it("reads at most 20,000 events, spread over all of it, and says so", async () => {
+      const tenant = fakeTenant({ events: busy });
+      const r = await h.plog([...argv, "--baseline", "24h", "-o", "b"], { tenant });
+      expect(r.code, r.err).toBe(0);
+      const lines = file("b/baseline.jsonl").trim().split("\n");
+      expect(lines.length).toBeGreaterThan(19_000);
+      expect(lines.length).toBeLessThanOrEqual(20_000);
+      expect(r.json.vs_baseline).toMatchObject({ sampled: true, truncated: false, new: 1 });
+      expect(r.json.vs_baseline.messages).toBe(lines.length);
+      expect(r.json.warnings).toContainEqual(
+        expect.objectContaining({ code: "baseline_sampled", events: lines.length }),
+      );
+      expect(r.err).toMatch(/taking up to 1,000 from each of 19 parts/);
+      // One page to see the pace, one for each part, and one for the window.
+      expect(asked(tenant)).toHaveLength(21);
+      // Every hour is in it, in time order, no event twice.
+      const times = lines.map((l) => Date.parse(JSON.parse(l).timestamp));
+      const start = Date.parse(ago(30)) - DAY * 60_000;
+      expect(new Set(times.map((t) => Math.floor((t - start) / 3_600_000))).size).toBe(24);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(new Set(lines).size).toBe(lines.length);
+    });
+
+    it("reads all of it when it fits, page after page as before", async () => {
+      const some = byTime([
+        ...series(3500, (t) => amMessage(t, "Mapping is not ready"), 31, 1),
+        amMessage(ago(4), "Mapping is not ready"),
+      ]);
+      const tenant = fakeTenant({ events: some });
+      const r = await h.plog([...argv, "--baseline", "1h", "-o", "b"], { tenant });
+      expect(r.json.vs_baseline).toMatchObject({ messages: 3500, truncated: false, new: 0 });
+      expect(r.json.vs_baseline).not.toHaveProperty("sampled");
+      expect(JSON.stringify(r.json.warnings)).not.toContain("baseline_sampled");
+      expect(asked(tenant)).toHaveLength(5);
+    });
+
+    it("isn't called a sample when a burst made it look too long but every part was read", async () => {
+      const burst = byTime([
+        ...series(1500, (t) => amMessage(t, "Mapping is not ready"), 80, 0.01),
+        ...series(40, (t) => amMessage(t, "Nightly job late"), 32, 60),
+      ]);
+      const tenant = fakeTenant({ events: burst });
+      const r = await h.plog([...argv, "--baseline", "1h", "-o", "b"], { tenant });
+      expect(r.json.vs_baseline.messages).toBe(1540);
+      expect(r.json.vs_baseline).not.toHaveProperty("sampled");
+    });
+
+    it("--max-events sets the limit, and a quiet baseline of many days is read whole", async () => {
+      const tenant = fakeTenant({ events: busy });
+      const small = await h.plog([...argv, "--baseline", "24h", "--max-events", "3000"], {
+        tenant,
+      });
+      expect(small.json.vs_baseline).toMatchObject({ sampled: true, messages: 3000 });
+      expect(asked(tenant)).toHaveLength(4);
+
+      const quiet = Array.from({ length: 25 }, (_, d) =>
+        amMessage(ago((d + 1) * DAY), "Nightly job late"),
+      );
+      const calm = await h.plog([...argv, "--baseline", "28d"], {
+        tenant: fakeTenant({ events: byTime(quiet) }),
+      });
+      expect(calm.json.vs_baseline).toMatchObject({ messages: 25, truncated: false });
+      expect(calm.json.vs_baseline).not.toHaveProperty("sampled");
+    });
+
+    it("asks for no more than 24 hours at once, and says that the rest was left out", async () => {
+      const stored = byTime(series(20_000, (t) => amMessage(t, "Mapping is not ready"), 60, 120));
+      const tenant = fakeTenant({ events: stored });
+      const r = await h.plog([...argv, "--baseline", "27d", "--max-events", "5000"], { tenant });
+      expect(r.code, r.err).toBe(0);
+      expect(r.json.vs_baseline).toMatchObject({ sampled: true, truncated: false });
+      for (const u of asked(tenant)) {
+        const from = Date.parse(u.searchParams.get("beginTime") as string);
+        const to = Date.parse(u.searchParams.get("endTime") as string);
+        expect(to - from).toBeLessThanOrEqual(86_400_000);
+      }
+    });
+
+    it("says where it stopped when the tenant fails in the middle", async () => {
+      let logs = 0;
+      const tenant = fakeTenant({ events: busy });
+      const fetch: typeof tenant.fetch = async (input, init) =>
+        String(input).includes("/monitoring/logs?") && ++logs > 5 && logs < 10
+          ? new Response("{}", { status: 503 })
+          : tenant.fetch(input, init);
+      const r = await h.plog([...argv, "--baseline", "24h"], { tenant: { ...tenant, fetch } });
+      expect(r.json.vs_baseline).toMatchObject({ sampled: true, truncated: true, messages: 5000 });
+    });
+
+    it("reads a saved file whole", async () => {
+      h.write("all.jsonl", jsonl(busy));
+      const r = await h.plog([
+        "patterns",
+        "--in",
+        "all.jsonl",
+        "--from",
+        ago(30),
+        "--to",
+        ago(0),
+        "--baseline",
+        "24h",
+      ]);
+      // The event at the very start of the window belongs to the window.
+      expect(r.json.vs_baseline.messages).toBe(43_223);
+      expect(r.json.vs_baseline).not.toHaveProperty("sampled");
+    });
+  });
+
   it("reads idm-core's text lines as messages, and leaves loggers out", async () => {
     const events = series(5, (t, i) => idmCore(t, i ? "SEVERE" : "INFO", `Task ${i} failed`));
     h.write("idm.jsonl", jsonl(events));

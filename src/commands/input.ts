@@ -26,7 +26,14 @@ import {
   type Window,
 } from "../core/time";
 import type { RunContext } from "../help/spec";
-import { fetchEvents, halvesAlone, type Warning, wholeNumber, windowWarnings } from "./fetch";
+import {
+  fetchEvents,
+  fetchSpread,
+  halvesAlone,
+  type Warning,
+  wholeNumber,
+  windowWarnings,
+} from "./fetch";
 import { compact, EventFile, parseSources, resolvePath, shown, word } from "./log-run";
 
 /**
@@ -58,6 +65,8 @@ export interface ReadQuery {
   filter?: string;
   txid?: string;
   maxEvents?: number;
+  /** On a tenant, instead of maxEvents: at most this many, spread over the window (ADR 0029). */
+  spread?: number;
   /** The user's -q, and with --level the filter they asked for, for the warnings. */
   query?: string;
   own?: string;
@@ -75,6 +84,8 @@ export interface ReadResult {
   covered: { first: string; last: string } | null;
   truncated: boolean;
   reason?: string;
+  /** With `spread`: the window held more, and only a part of it was read. */
+  sampled?: boolean;
   warnings: Warning[];
   /** Where the raw events are. */
   file: string;
@@ -178,24 +189,17 @@ export async function openInput(
       const joiner = new Joiner();
       let got: Awaited<ReturnType<typeof fetchEvents>>;
       try {
-        got = await fetchEvents(
-          io,
-          target,
-          {
-            sources,
-            parts,
-            filter: q.filter,
-            txid: q.txid,
-            maxEvents: q.maxEvents,
-            query: q.query,
+        const plan = { sources, parts, filter: q.filter, txid: q.txid, query: q.query };
+        const sink = {
+          file,
+          onEvent: (event: LogEvent, line: string) => {
+            for (const e of joiner.push({ event, line })) onEvent(e.event, e.line);
           },
-          {
-            file,
-            onEvent: (event, line) => {
-              for (const e of joiner.push({ event, line })) onEvent(e.event, e.line);
-            },
-          },
-        );
+        };
+        got =
+          q.spread === undefined
+            ? await fetchEvents(io, target, { ...plan, maxEvents: q.maxEvents }, sink)
+            : await fetchSpread(io, target, { ...plan, maxEvents: q.spread }, sink);
         for (const e of joiner.rest()) onEvent(e.event, e.line);
       } finally {
         file.close();
@@ -208,6 +212,7 @@ export async function openInput(
         covered: got.first && got.last ? { first: got.first, last: got.last } : null,
         truncated: got.reason !== undefined,
         reason: got.reason,
+        sampled: got.sampled,
         warnings: windowWarnings({
           window,
           kept,

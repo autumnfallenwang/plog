@@ -200,7 +200,8 @@ stats, patterns, trace, changes and incident print the same fields about what wa
 filters, events, truncated, covered, warnings; joined when large events came in two entries and
 were put together, see plog help filters), then their result, next (commands worth running
 next) and files. What they print from events is masked the same way. The warning unreadable_lines
-counts lines of an --in file that aren't events.
+counts lines of an --in file that aren't events; baseline_sampled says that patterns compared with
+a sample of the time before, because it held too many events.
 
 watch prints a line per thing that happens instead, and its JSON summary on stderr. Files plog
 derives (stats.json, patterns.json, timeline.txt, changes.json, report.md, watch.txt) are masked

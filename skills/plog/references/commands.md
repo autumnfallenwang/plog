@@ -468,7 +468,7 @@ plog patterns (<conn> -c <source[,source]> | --in <path>) (--since <dur> | --fro
 - `--since <dur>`: Window ending now: 30m, 2h, 3d (units s, m, h, d; at most 30d). Required one of --since or --from with --to, unless --in. Default: with --in, the whole file.
 - `--from <ts>`: Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. Required with --to, unless --since.
 - `--to <ts>`: Window end, the same format; at most a minute in the future. Required with --from, unless --since.
-- `--baseline <span>`: Compare with the time just before the window (a duration: 1h, 1d) or with a saved file (a path); patterns it doesn't have are marked new.
+- `--baseline <span>`: Compare with the time just before the window (a duration: 1h, 1d) or with a saved file (a path); patterns it doesn't have are marked new. A tenant is asked for at most 20,000 events (or --max-events), spread over that time.
 - `--exclude-logger <list>`: Leave out these loggers, comma-separated; * matches anything (scripts.*).
 - `--top <n>`: Patterns to show, most frequent first; patterns.json has all of them. Default: 10.
 - `-q, --query <filter>`: A _queryFilter, sent to the tenant unchanged. Paths start with / (see: plog help filters).

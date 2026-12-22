@@ -23,6 +23,7 @@ import {
 } from "../core/watch";
 import type { RunContext } from "../help/spec";
 import { type Backfilled, backfill } from "./backfill";
+import { BASELINE_EVENTS } from "./fetch";
 import { type Input, openInput } from "./input";
 import { EventFile, parseSources, resolvePath, shown, word, writeJsonFile } from "./log-run";
 import { GIVE_UP_MS, napper, POLL_MS, type Polled, pollTail } from "./polling";
@@ -49,8 +50,6 @@ const EXAMPLE = {
   tenant: 'plog watch dev --until "restart ready"',
   saved: "plog watch --in live.jsonl",
 };
-/** The most of the hour before that is read to learn what was already going on. */
-const BASELINE_EVENTS = 20_000;
 
 export async function runWatch(ctx: RunContext): Promise<ExitCode> {
   const { io } = ctx;

@@ -204,7 +204,7 @@ plog patterns (<name> -c <source[,source]> | --in <path>) (--since <dur> | --fro
 Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): each with its count, source, level, logger, root cause, first and last time, and a transaction id to follow.
 - Ids, numbers, hosts, times and tokens are masked, JSON in a message becomes its key names, and similar messages of one logger merge, the differing words shown as `<*>`. Two messages that name different exceptions never merge.
 - An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status).
-- `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`.
+- `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`. On a tenant at most 20,000 events are read for it (`--max-events` sets another limit), spread over the whole time when there are more; `vs_baseline.sampled` and the `baseline_sampled` warning say so ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
 ### trace
 

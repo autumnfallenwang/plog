@@ -128,7 +128,7 @@ Done ([progress](progress.md#2026-12-22), [ADR 0026](adr/0026-skill-install-both
 
 ### Before the release: a last look for gaps ✅
 
-What an installed plog must not get wrong, found by reading the needs, the design and the CLI side by side ([progress](progress.md#2026-12-22)): split large events are joined for the analysis commands ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); output files are private and `plog-out/` ignores itself in git ([ADR 0028](adr/0028-output-files-are-private.md)); the skill is tried by both agents on a live sandbox.
+What an installed plog must not get wrong, found by reading the needs, the design and the CLI side by side ([progress](progress.md#2026-12-22)): split large events are joined for the analysis commands ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); output files are private and `plog-out/` ignores itself in git ([ADR 0028](adr/0028-output-files-are-private.md)); the skill is tried by both agents on a live sandbox; and, from that try, the baseline of `patterns` is a sample when it is too long to read ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
 ### M11: first release ⬜
 

@@ -31,7 +31,7 @@ export const patterns: CommandSpec = {
     {
       flags: "--baseline <span>",
       description:
-        "Compare with the time just before the window (a duration: 1h, 1d) or with a saved file (a path); patterns it doesn't have are marked new.",
+        "Compare with the time just before the window (a duration: 1h, 1d) or with a saved file (a path); patterns it doesn't have are marked new. A tenant is asked for at most 20,000 events (or --max-events), spread over that time.",
       type: "string",
       default: null,
     },
@@ -84,7 +84,7 @@ export const patterns: CommandSpec = {
       {
         name: "vs_baseline",
         description:
-          "{from, to, file, messages, new, gone}: gone counts baseline patterns not seen in the window",
+          "{from, to, file, truncated, sampled, messages, new, gone}: sampled is true when the baseline held too many events and only a part, spread over it, was read; gone counts its patterns not seen in the window",
       },
       { name: "top_covers", description: "the share of messages the top list accounts for" },
       {
@@ -99,6 +99,7 @@ export const patterns: CommandSpec = {
   },
   exitCodes: analysisExitCodes,
   notes: [
+    "With the baseline_sampled warning, a rare pattern marked new may have been there before, and the baseline counts are those of the sample.",
     "In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
     'cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.',
     "Audit and access events have no message, so plog describes them: the journey and result, or the request and status.",

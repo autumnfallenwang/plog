@@ -28,6 +28,8 @@ OPTIONS
                                [required: with --from, unless --since]
       --baseline <span>        Compare with the time just before the window (a duration: 1h, 1d) or
                                with a saved file (a path); patterns it doesn't have are marked new.
+                               A tenant is asked for at most 20,000 events (or --max-events), spread
+                               over that time.
       --exclude-logger <list>  Leave out these loggers, comma-separated; * matches anything
                                (scripts.*).
       --top <n>                Patterns to show, most frequent first; patterns.json has all of them.
@@ -81,6 +83,8 @@ EXIT CODES
   5  truncated, with --strict
 
 NOTES
+  - With the baseline_sampled warning, a rare pattern marked new may have been there before, and the
+    baseline counts are those of the sample.
   - In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON
     value with those keys, and <*> is a word that differs between messages.
   - cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.
