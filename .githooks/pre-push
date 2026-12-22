@@ -1,0 +1,8 @@
+#!/bin/sh
+# plog: nothing about a real environment leaves this machine (CLAUDE.md, step 5).
+# git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin.
+if [ ! -x node_modules/.bin/tsx ]; then
+  echo "pre-push: run pnpm install first; the sensitive check needs it." >&2
+  exit 1
+fi
+exec node_modules/.bin/tsx scripts/check-outgoing.ts --pre-push
