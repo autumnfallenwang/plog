@@ -139,7 +139,7 @@ Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-t
 - ✅ A rehearsal of the pipeline on Linux, macOS and Windows: the finished files install and run on all five systems ([progress](progress.md#2026-12-22)).
 - ✅ `0.1.0-rc.1` to npm by hand, and npm told to trust `release.yml`.
 - ✅ `0.1.0-rc.2` through the pipeline: on npm with its provenance, and on the release page, both installs tried.
-- 🔄 What the tests on real tenants found with rc.2 ([progress](progress.md#2026-12-22)):
+- ✅ What the tests on real tenants found with rc.2, fixed ([progress](progress.md#2026-12-22)):
   - ✅ plain output, `--mask` as an option ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md));
   - ✅ right results: the event repeated between two pages, `incident` around the outage ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)), `trace`'s problems with an exception first;
   - ✅ input that misled: an option given twice, suggestions that didn't run, `mark:step-3` for "step 3";

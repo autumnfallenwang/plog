@@ -6,6 +6,8 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **`0.1.0-rc.3` prepared:** rc.2 with the fixes below, for the same tests on real tenants again.
+
 - **Tests on real tenants with `0.1.0-rc.2`:** 50 of 66 passed; the other 16 were 13 known problems offline and the same causes live. All are fixed on `fix/real-tenant-findings`; the [changelog](../CHANGELOG.md) lists each change since rc.2.
   - **Plain output, `--mask` as an option** ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md)): masking hid values that were asked for, and missed cookies written inside a message.
   - **Counted twice:** the tenant starts each page with the last event of the one before. Checked with 28 read-only requests, two sources and two page sizes: one identical event at each of 24 page edges, none missing, none twice within a page. Written once now, and counted ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)).
