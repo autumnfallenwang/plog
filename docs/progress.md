@@ -6,6 +6,8 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **`0.1.0-rc.1` is on npm,** published by hand, the same file as built from `main`; npm trusts `release.yml` now. npm accepted it at once and showed it two minutes later, so the pipeline waits for that before the release page goes public. `0.1.0-rc.2` is the first to go through the pipeline.
+
 - **`0.1.0-rc.1` prepared,** for the one publish by hand that npm needs before it can trust the pipeline. On GitHub the `release` environment now asks for a reviewer, and nobody can move or delete a `v*` tag.
 
 - **M11, the first release: built and tried on Linux, nothing published** ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)).

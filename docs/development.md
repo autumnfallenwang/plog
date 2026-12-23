@@ -149,7 +149,7 @@ One `v*` tag publishes the same version to npm and to the release page ([ADR 003
 2. **test:** CI on Linux, macOS and Windows (`ci.yml`).
 3. **build → sign → pack:** `pnpm build`, the test suite on Bun, the five programs ([ADR 0031](adr/0031-single-programs-with-bun.md)), a local signature for the macOS ones on a Mac, then the files below.
 4. **try:** `scripts/try-release.mjs` installs those files on each system, with the install script and with npm, and runs them against a pretend tenant, through a proxy, and in a folder with a planted `bunfig.toml` and `.env`.
-5. **publish:** waits for a person, then a draft release page, npm (trusted publishing, no token), and the page goes public. Each step can run again.
+5. **publish:** waits for a person, then a draft release page, npm (trusted publishing, no token), and the page goes public once npm shows the version, which takes a few minutes. Each step can run again.
 
 GitHub can be short of Apple silicon Macs and drops a job that waits for 15 minutes. Only one *try* job needs one; `gh run rerun <id> --failed` starts just what didn't finish.
 
