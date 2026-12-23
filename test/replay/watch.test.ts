@@ -365,7 +365,9 @@ describe("plog watch in a storm of new errors", () => {
     expect(fresh).toHaveLength(7);
     expect(fresh.slice(0, 5).join("\n")).toContain("disk full");
     expect(fresh.slice(0, 5).join("\n")).toContain("alpha");
-    expect(fresh[5]).toMatch(/NEW {5}7 more new patterns since 18:00:0\dZ, in w\/watch\.txt$/);
+    expect(slashes(fresh[5] as string)).toMatch(
+      /NEW {5}7 more new patterns since 18:00:0\dZ, in w\/watch\.txt$/,
+    );
     expect(fresh[6]).toContain("mike");
     const all = read("w/watch.txt")
       .split("\n")

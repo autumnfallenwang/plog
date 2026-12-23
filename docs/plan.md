@@ -144,5 +144,5 @@ Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-t
   - ✅ right results: the event repeated between two pages, `incident` around the outage ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)), `trace`'s problems with an exception first;
   - ✅ input that misled: an option given twice, suggestions that didn't run, `mark:step-3` for "step 3";
   - ✅ `watch` in a storm of errors, what `tail` has from before its start, and the help texts that were wrong.
-- ⬜ `0.1.0-rc.3` through the pipeline, and the same tests again.
+- ⬜ `0.1.0-rc.4` through the pipeline, and the same tests again (`rc.3` was never published: a test of ours failed on Windows).
 - ⬜ Both installs tried by a person, then `v0.1.0`, with the date in the changelog and the README's status line up to date.
