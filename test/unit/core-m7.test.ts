@@ -28,13 +28,16 @@ import {
   amCore,
   amMessage,
   envAccess,
+  type FakeEvent,
   compileFilter as fakeCompile,
   fragment,
   idmCore,
   jsonl,
   nodeLogin,
+  recordChange,
   request,
   scheduledTask,
+  sync,
   treeLogin,
 } from "../fixtures/logs";
 
@@ -163,6 +166,111 @@ describe("saved files", () => {
       "b.jsonl",
     ]);
     expect(() => savedFiles(join(dir, "nope"), "nope", "x")).toThrow(/no such file/);
+  });
+});
+
+describe("audit events in words (ADR 0034)", () => {
+  const REC = "managed/alpha_thing/44444444-2222-4333-8444-555555555555";
+  const say = (e: FakeEvent) => describeEvent(e as unknown as LogEvent);
+
+  it.each([
+    ["an empty message", recordChange(ago(1), "PATCH", REC), `PATCH ${REC}`],
+    [
+      "a message that only repeats the operation",
+      recordChange(ago(1), "CREATE", REC, { message: "create" }),
+      `CREATE ${REC}`,
+    ],
+    [
+      "the fields that changed",
+      recordChange(ago(1), "UPDATE", REC, { changedFields: ["mail", "sn"] }),
+      `UPDATE ${REC} [mail,sn]`,
+    ],
+    [
+      "a failure, its message and exception",
+      recordChange(ago(1), "PATCH", REC, {
+        status: "FAILURE",
+        message: "Policy validation failed",
+        exception: "org.example.ForbiddenException: no\n\tat x",
+      }),
+      `PATCH ${REC} → FAILURE: Policy validation failed ← org.example.ForbiddenException: no`,
+    ],
+    [
+      "a sync",
+      sync(ago(1), "managedThing_systemTarget"),
+      "sync managedThing_systemTarget CREATE (ABSENT)",
+    ],
+    [
+      "a sync that failed before it had an action",
+      sync(ago(1), "managedThing_systemTarget", {
+        action: null,
+        situation: null,
+        status: "FAILURE",
+        message: "The target said no",
+      }),
+      "sync managedThing_systemTarget → FAILURE: The target said no",
+    ],
+    [
+      "a reconciliation, with its message",
+      {
+        ...sync(ago(1), "m1", {
+          eventName: "recon",
+          action: null,
+          situation: null,
+          message: "Started by x",
+        }),
+        source: "idm-recon",
+      },
+      "recon m1: Started by x",
+    ],
+    // Not an audit event: a script's log line may have any of these words as a field.
+    [
+      "a log message",
+      {
+        ...recordChange(ago(1), "PATCH", REC),
+        payload: { logger: "a.B", operation: "PATCH", message: "hello" },
+      },
+      "hello",
+    ],
+    [
+      "an exception without a message",
+      amMessage(ago(1), "", { exception: "java.io.IOException: disk full" }),
+      "java.io.IOException: disk full",
+    ],
+  ])("%s", (_, event, text) => expect(say(event as FakeEvent)).toBe(text));
+
+  it("counts them by what was done, and never merges two mappings or operations", () => {
+    const id = (i: number) => `managed/alpha_thing/person-${"abcdefgh"[i]}`;
+    const miner = new Miner();
+    const reader = new RecordReader();
+    const events = [
+      ...[0, 1, 2].map((i) =>
+        recordChange(ago(9 - i), "PATCH", id(i), { changedFields: [`f${i}`] }),
+      ),
+      ...[3, 4].map((i) => recordChange(ago(9 - i), "UPDATE", id(i))),
+      recordChange(ago(3), "PATCH", "managed/alpha_other/x"),
+      recordChange(ago(3), "PATCH", id(5), { status: "FAILURE" }),
+      ...["mapA", "mapB"].flatMap((m) => [
+        sync(ago(2), m),
+        sync(ago(2), m, { action: "UPDATE", situation: "CONFIRMED" }),
+        sync(ago(2), m, { status: "FAILURE", message: "target 1 said no" }),
+        sync(ago(1), m, { status: "FAILURE", message: "target 2 said no" }),
+      ]),
+    ];
+    for (const e of events) {
+      for (const r of reader.push(e as unknown as LogEvent)) miner.add(r);
+    }
+    expect(Object.fromEntries(miner.ranked().map((p) => [templateOf(p), p.count]))).toEqual({
+      "PATCH managed/alpha_thing/<id>": 3,
+      "UPDATE managed/alpha_thing/<id>": 2,
+      "PATCH managed/alpha_other/<id>": 1,
+      "PATCH managed/alpha_thing/<id> → FAILURE": 1,
+      "sync mapA CREATE (ABSENT)": 1,
+      "sync mapA UPDATE (CONFIRMED)": 1,
+      "sync mapA CREATE (ABSENT) → FAILURE: target <n> said no": 2,
+      "sync mapB CREATE (ABSENT)": 1,
+      "sync mapB UPDATE (CONFIRMED)": 1,
+      "sync mapB CREATE (ABSENT) → FAILURE: target <n> said no": 2,
+    });
   });
 });
 

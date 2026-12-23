@@ -33,6 +33,8 @@ plog trace dev 11111111-2222-4333-8444-555555555555-request-3/0 --since 2h
 
 plog searches for the root of the id, so the journey's other requests and what AM asked of IDM are found too. `--exact` keeps to the one id.
 
+After a 500 from IDM, `next` has the idm-core search for that moment: a failed script's exception carries no id. What it finds can belong to another request of the same second.
+
 Without an id, find the failures, then trace one:
 
 ```sh
@@ -50,6 +52,26 @@ plog changes dev --since 7d --type esv-variable,esv-secret,restart
 ```
 
 IDM changes come with a diff; for AM only the changed fields are known. Admins are shown by id: a service account can't look up their names. `no_change` marks a save that changed nothing.
+
+## What happened to this record
+
+The history of users, roles and other records is in idm-activity (`changes` is about configuration). Who did what, and when:
+
+```sh
+plog stats dev -c idm-activity --since 24h -q '/payload/objectId co "<id>"' --group operation,userId,transactionId
+```
+
+Then follow one change with its transaction id. The timeline shows the request it came from and the syncs that followed:
+
+```sh
+plog trace dev <txid> --since 24h
+```
+
+Which mappings fail to sync:
+
+```sh
+plog patterns dev -c idm-sync --since 24h -q '!(/payload/status eq "SUCCESS")'
+```
 
 ## Is this error new?
 

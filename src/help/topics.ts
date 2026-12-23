@@ -89,6 +89,15 @@ a name isn't in it, and by conn add and conn validate). Several sources go in on
   Environment environment-access: ESV, promotion and config changes, and log API reads
   Add-ons     iga-api, jas (IGA); ws-activity, ws-config, ws-core, ws-everything (WS-Fed)
 
+WHAT IS WHERE
+  idm-activity       the history of users, roles and other records: which record (/payload/objectId,
+                     managed/<type>/<id>), what was done (operation), by whom (userId)
+  idm-sync           each sync of a record: mapping, action, situation, status
+  idm-access         requests to IDM's REST API; am-access those to AM
+  am-authentication  journeys, their nodes and results
+  am-config, idm-config, environment-access  configuration and ESVs: plog changes reads all three
+  am-core, idm-core  AM's and IDM's own messages, scripts' too
+
 PAYLOADS
 Every source carries JSON payloads except idm-core, whose payloads are text: Java logging's
 layout, one line per event. A record is a header line ([thread] date time logger method), then
@@ -103,6 +112,7 @@ a line that starts with its level (SEVERE:, WARNING:, INFO:, FINE:), then any st
 EXAMPLES
   plog search prod -c am-everything --since 1h --level error
   plog search dev -c idm-core --since 30m -q '/payload co "Script"'
+  plog stats dev -c idm-activity --since 24h -q '/payload/objectId co "<id>"' --group operation,userId
   plog search prod -c environment-access --since 7d -q '/payload/eventName eq "ESV-ACCESS-OUTCOME"'`;
 
 const filters = `Filters run on the tenant, so only matching events are downloaded. -q is sent as _queryFilter
@@ -256,6 +266,15 @@ What the configs do: take the time, source, level and transaction id from each e
 idm-core's text lines apart from JSON payloads (an Elasticsearch field can't be both); in
 Elasticsearch, give each event an id from its own text, so an event shipped twice is stored once.
 
+FIND A REQUEST
+Search for the beginning of a transaction id: most events carry it as <id>/0 or <id>/0/1, so an
+exact search finds little or nothing.
+  Elasticsearch, Filebeat   paic.payload.transactionId: <id>*   (Kibana; or a prefix query)
+  Elasticsearch, Collector  "<id>"                              (full text)
+  Loki, Alloy               {job="plog"} | txid =~ "<id>.*"
+  Loki, Collector           {service_name="plog"} | trace_id =~ "<id>.*"
+
+GOOD TO KNOW
   - Loki keeps no id: keep the shipper's read positions on lasting disk, or a restart ships
     events twice.
   - Loki refuses entries more than about an hour older than the newest of their stream, and

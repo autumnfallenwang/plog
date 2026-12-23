@@ -113,6 +113,8 @@ EXIT CODES
   5  truncated, with --strict
 
 NOTES
+  - This is about configuration. What happened to a user or another record is in idm-activity (plog
+    help sources has the command).
   - no_change: saved without a difference. full_replace: at least half of the top-level keys, and 3
     or more, are gone. duplicate_entry: a list now holds the same entry twice. failed: the
     environment API refused it.

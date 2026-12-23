@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { splitCommandLine } from "../../src/cli/argv";
 import {
   ago,
   amAccess,
@@ -13,11 +14,13 @@ import {
   idmReady,
   jsonl,
   moduleLogin,
+  recordChange,
   request,
   scheduledTask,
   series,
   sessionCreated,
   split,
+  sync,
   treeLogin,
 } from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
@@ -484,6 +487,124 @@ describe("plog trace", () => {
     });
     expect(r.json.problems[1].count).toBe(9);
     expect(r.json.more_problems).toBe(2);
+  });
+
+  describe("what failed at level INFO (ADR 0034)", () => {
+    const id = `${U}-request-5/0`;
+    const REC = "managed/alpha_thing/44444444-2222-4333-8444-555555555555";
+    const at = { transactionId: id };
+    const run = (list: FakeEvent[], ...more: string[]) =>
+      h.plog(["trace", "dev", id, "--since", "1h", "-o", "q", ...more], {
+        tenant: fakeTenant({ events: byTime(list) }),
+      });
+
+    it("shows record changes and syncs, and lists the failed ones as problems", async () => {
+      const r = await run([
+        request(ago(20, 3), "POST", "/openidm/managed/alpha_thing", "201", { txid: id }),
+        recordChange(ago(20, 1), "CREATE", REC, { ...at, message: "create" }),
+        sync(ago(20, 2), "mapA", at),
+        sync(ago(20, 2), "mapB", { ...at, status: "FAILURE", message: "The target said no" }),
+      ]);
+      const lines = r.json.timeline.map((l: string) => l.slice(13));
+      expect(lines).toEqual([
+        `idm-activity  CREATE ${REC}`,
+        "idm-sync  sync mapA CREATE (ABSENT)",
+        "idm-sync  sync mapB CREATE (ABSENT) → FAILURE: The target said no",
+        "idm-access  access POST /openidm/managed/alpha_thing → 201 (12 ms)",
+      ]);
+      expect(r.json.problems).toEqual([
+        {
+          count: 1,
+          source: "idm-sync",
+          level: "INFO",
+          template: "sync mapB CREATE (ABSENT) → FAILURE: The target said no",
+        },
+      ]);
+      expect(r.json.next.join("\n")).toContain("plog changes dev");
+      expect(r.json.next.join("\n")).not.toContain("-c idm-core");
+    });
+
+    it("a 500 from IDM is a problem, and next finds the exception, which has no id", async () => {
+      const text = (seconds: number, payload: string): FakeEvent => ({
+        timestamp: ago(20, seconds),
+        type: "text/plain",
+        source: "idm-core",
+        payload,
+      });
+      const list = [
+        text(-40, "org.example.OtherException: long before"),
+        text(3, "SEVERE: loading the user"),
+        text(
+          3.005,
+          'org.example.ScriptThrownException: TypeError: Cannot read "x" from null\n\tat a.B',
+        ),
+        text(3.006, "FINE: a quiet line"),
+        request(ago(20, 3.01), "GET", "/openidm/endpoint/hello", "500", { txid: id }),
+        ...[1, 2].map((s) =>
+          amMessage(ago(20, s), "script warning", { level: "WARNING", txid: id }),
+        ),
+      ];
+      const r = await run(list);
+      expect(r.json.problems.map((p: { template: string }) => p.template)).toEqual([
+        "access GET /openidm/endpoint/hello → 500",
+        "script warning",
+      ]);
+      expect(r.out).not.toContain("TypeError");
+      const [search, patterns] = r.json.next;
+      expect(search).toMatch(/^plog search dev -c idm-core --from \S+Z --to \S+Z -q '/);
+      expect(patterns).toMatch(/^plog patterns dev -c am-core --level warn /);
+      const found = await h.plog([...splitCommandLine(search).slice(1), "-o", "core"], {
+        tenant: fakeTenant({ events: byTime(list) }),
+      });
+      expect(found.code, found.err).toBe(0);
+      const lines = file("core/events.jsonl").trim().split("\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toContain("TypeError");
+    });
+
+    it("looks back 10 seconds at most, also for a request that took minutes", async () => {
+      const slow = request(ago(20), "GET", "/openidm/endpoint/hello", "500", { txid: id });
+      const answer = (elapsedTime: unknown) => {
+        const p = slow.payload as { response: Record<string, unknown> };
+        return { ...slow, payload: { ...p, response: { ...p.response, elapsedTime } } };
+      };
+      const from = async (elapsedTime: unknown) =>
+        Date.parse(/--from (\S+)/.exec((await run([answer(elapsedTime)])).json.next[0])?.[1] ?? "");
+      expect(await from(157_000)).toBe(Date.parse(ago(20, -10)));
+      expect(await from(undefined)).toBe(Date.parse(ago(20, -10)));
+      expect(await from(2000)).toBe(Date.parse(ago(20, -2)));
+    });
+
+    it("a refusal isn't a problem, and a 503 from AM needs no idm-core search", async () => {
+      const refused = await run([
+        request(ago(20), "PATCH", `/openidm/${REC}`, "403", { txid: id }),
+      ]);
+      expect(refused.json.problems).toEqual([]);
+      expect(refused.json.next).toEqual([]);
+      const am = request(ago(20), "POST", "/am/json/authenticate", "503", {
+        txid: id,
+        source: "am-access",
+      });
+      const down = await run([am]);
+      expect(down.json.problems).toHaveLength(1);
+      expect(down.json.next.join("\n")).not.toContain("idm-core");
+    });
+
+    it("a timeline without room keeps the failure", async () => {
+      const list = Array.from({ length: 30 }, (_, i) =>
+        request(
+          ago(20, i),
+          "GET",
+          `/openidm/a/${"abcdef"[i % 6]}${"xyz"[i % 3]}`,
+          i === 17 ? "502" : "200",
+          {
+            txid: id,
+          },
+        ),
+      );
+      const r = await run(list, "--top", "3");
+      expect(r.json.timeline.join("\n")).toContain("→ 502");
+    });
   });
 
   it("--exact keeps to one id, and a saved file needs no profile or window", async () => {

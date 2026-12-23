@@ -12,6 +12,15 @@ What the configs do: take the time, source, level and transaction id from each e
 idm-core's text lines apart from JSON payloads (an Elasticsearch field can't be both); in
 Elasticsearch, give each event an id from its own text, so an event shipped twice is stored once.
 
+FIND A REQUEST
+Search for the beginning of a transaction id: most events carry it as <id>/0 or <id>/0/1, so an
+exact search finds little or nothing.
+  Elasticsearch, Filebeat   paic.payload.transactionId: <id>*   (Kibana; or a prefix query)
+  Elasticsearch, Collector  "<id>"                              (full text)
+  Loki, Alloy               {job="plog"} | txid =~ "<id>.*"
+  Loki, Collector           {service_name="plog"} | trace_id =~ "<id>.*"
+
+GOOD TO KNOW
   - Loki keeps no id: keep the shipper's read positions on lasting disk, or a restart ships
     events twice.
   - Loki refuses entries more than about an hour older than the newest of their stream, and

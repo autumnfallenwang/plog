@@ -3,7 +3,7 @@ name: plog
 description: Answers questions about what happened in a PingOne Advanced Identity Cloud (PAIC, formerly ForgeRock Identity Cloud) tenant from its AM and IDM logs, with the plog command line. Use it for failed logins or journeys, errors, outages, slow or failed requests, a transaction id, config or ESV changes, restarts, and for watching logs during a test or deployment. Also for sending PAIC logs to Elasticsearch or Loki. Not for changing a tenant - plog only reads.
 metadata:
   plog-version: "0.1.0-rc.4"
-  plog-digest: "1c2345f720922f4d"
+  plog-digest: "145d376b73095491"
 ---
 
 # plog: PAIC logs
@@ -32,6 +32,7 @@ plog reads the tenant over the network. If it says that the network is blocked o
 | What happened? Why did logins stop? | `plog incident dev --since 1h` |
 | What changed, and who did it? | `plog changes dev --since 24h` |
 | What happened to this request? | `plog trace dev <txid> --since 2h` |
+| What happened to this user or record, and who did it? | `plog stats dev -c idm-activity --since 24h -q '/payload/objectId co "<id>"' --group operation,userId` |
 | Which errors are there, and which are new? | `plog patterns dev -c am-core --level error --since 1h --baseline 1h` |
 | How many, since when, with what result? | `plog stats dev --preset logins --since 24h` |
 | Tell me when it is done, or breaks | `plog watch dev --until "restart ready" --duration 30m` |

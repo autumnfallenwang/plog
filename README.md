@@ -134,6 +134,7 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0031](docs/adr/0031-single-programs-with-bun.md) | The single programs are built with Bun, carry the skill, and behave like the npm version |
 | [0032](docs/adr/0032-plain-output-mask-is-an-option.md) | Output is plain; `--mask` hides tokens, cookies and emails |
 | [0033](docs/adr/0033-repeated-page-edges-and-reading-around-an-outage.md) | The event a tenant repeats between two pages is written once; `incident` finds the outage first and reads the errors around it |
+| [0034](docs/adr/0034-what-failed-without-an-error-line.md) | `trace` counts failed requests and syncs as problems, and names the search for what has no id |
 
 ## License
 

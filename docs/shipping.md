@@ -38,6 +38,19 @@ Real sandbox events from `plog feed` (8,793: 8,308 of `idm-core`'s text lines an
 | Grafana Alloy 1.5 | Loki 3.3 | 8,787–8,791 of 8,793 | the missing few were the oldest of a 1-hour backfill (see Loki below); levels and the transaction id are queryable |
 | OpenTelemetry Collector 0.115 | Elasticsearch 8.11 and Loki 3.3 (OTLP) | 8,793 and 8,785–8,793 | the body is the event's original line; the transaction id is an attribute (`trace_id` in Loki's structured metadata) |
 
+## Find a request by its transaction id
+
+Search for the beginning of the id. Most events carry it with a suffix (`<id>/0`, `<id>/0/1`), so an exact search finds little or nothing.
+
+| Engine, shipped with | Search |
+|---|---|
+| Elasticsearch, Filebeat | `paic.payload.transactionId: <id>*` in Kibana, or a `prefix` query on that field |
+| Elasticsearch, the Collector | the id in quotes, as full text: `"<id>"` |
+| Loki, Alloy | `{job="plog"} \| txid =~ "<id>.*"` |
+| Loki, the Collector | `{service_name="plog"} \| trace_id =~ "<id>.*"` |
+
+All four found every event of a request sent during a live feed (2026-12-22). idm-core's text lines have no such field: search their text for the id, in Loki with `|= "<id>"`.
+
 ## What each engine needs
 
 **Elasticsearch**

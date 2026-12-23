@@ -6,6 +6,15 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **Tests on real tenants with `0.1.0-rc.4`:** all 68 from before pass. Of 22 new ones, with the questions asked every day, 14 pass; 8 failed for five reasons, fixed on `fix/record-and-sync-lines` ([ADR 0034](adr/0034-what-failed-without-an-error-line.md), [changelog](../CHANGELOG.md)):
+  - **Record changes were blank, syncs bare:** IDM's audit events have an empty message, and plog printed that instead of the operation and the record, or the mapping.
+  - **A failed IDM request gave no lead:** its 500 is logged at level INFO, and the exception in idm-core has no transaction id. The 500 is a problem now, and `next` has the search.
+  - **Two gaps in the help:** where a record's history is, and that a transaction id in an engine needs a search for its beginning.
+  - **Checked:** 914 tests on Node 26, Node 22.12 and Bun; the release files built and tried on Linux; 12 faults put in on purpose, all caught (one only after another test). The four offline tests that showed the problems pass. On eight saved real outages and changes, `changes` and `incident` answer the same as rc.4, and `patterns` differs only in keeping creates and updates of AM's config apart. Not yet run on a real tenant: the saved files hold no record change or sync.
+  - No event was lost or stored twice: 1,244 live events arrived exactly once in all four places (Filebeat and the Collector into Elasticsearch, Alloy and the Collector into Loki).
+
+- **`0.1.0-rc.4` is out,** on npm and the release page, through the pipeline, after CI on all three systems.
+
 - **`0.1.0-rc.4` prepared:** rc.2 with the fixes below, for the same tests on real tenants again. `0.1.0-rc.3` was tagged but never published: on Windows one new test expected `/` in a path that plog rightly writes with `\`. The pipeline stopped there, as it should. A tag can't be moved, so the number is used up.
 
 - **Tests on real tenants with `0.1.0-rc.2`:** 50 of 66 passed; the other 16 were 13 known problems offline and the same causes live. All are fixed on `fix/real-tenant-findings`; the [changelog](../CHANGELOG.md) lists each change since rc.2.

@@ -346,6 +346,59 @@ export function request(
   };
 }
 
+/** What was done to a record, as idm-activity has it: at level INFO, the message empty. */
+export function recordChange(
+  timestamp: string,
+  operation: string,
+  objectId: string,
+  more: Record<string, unknown> = {},
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "idm-activity",
+    payload: {
+      eventName: "activity",
+      level: "INFO",
+      message: "",
+      operation,
+      objectId,
+      changedFields: [],
+      status: "SUCCESS",
+      userId: "33333333-2222-4333-8444-555555555555",
+      timestamp,
+      transactionId: "tx-0003",
+      ...more,
+    },
+  };
+}
+
+/** One sync of a record by a mapping (idm-sync), also at level INFO when it failed. */
+export function sync(
+  timestamp: string,
+  mapping: string,
+  more: Record<string, unknown> = {},
+): FakeEvent {
+  return {
+    timestamp,
+    type: "application/json",
+    source: "idm-sync",
+    payload: {
+      eventName: "sync",
+      level: "INFO",
+      mapping,
+      action: "CREATE",
+      situation: "ABSENT",
+      status: "SUCCESS",
+      message: null,
+      sourceObjectId: "managed/alpha_thing/44444444-2222-4333-8444-555555555555",
+      timestamp,
+      transactionId: "tx-0003",
+      ...more,
+    },
+  };
+}
+
 /** idm-access's most frequent event: a scheduled task, without an HTTP request. */
 export function scheduledTask(timestamp: string, status = "SUCCESSFUL"): FakeEvent {
   return {

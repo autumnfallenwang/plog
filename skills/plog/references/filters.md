@@ -15,6 +15,15 @@ a name isn't in it, and by conn add and conn validate). Several sources go in on
   Environment environment-access: ESV, promotion and config changes, and log API reads
   Add-ons     iga-api, jas (IGA); ws-activity, ws-config, ws-core, ws-everything (WS-Fed)
 
+WHAT IS WHERE
+  idm-activity       the history of users, roles and other records: which record (/payload/objectId,
+                     managed/<type>/<id>), what was done (operation), by whom (userId)
+  idm-sync           each sync of a record: mapping, action, situation, status
+  idm-access         requests to IDM's REST API; am-access those to AM
+  am-authentication  journeys, their nodes and results
+  am-config, idm-config, environment-access  configuration and ESVs: plog changes reads all three
+  am-core, idm-core  AM's and IDM's own messages, scripts' too
+
 PAYLOADS
 Every source carries JSON payloads except idm-core, whose payloads are text: Java logging's
 layout, one line per event. A record is a header line ([thread] date time logger method), then
@@ -29,6 +38,7 @@ a line that starts with its level (SEVERE:, WARNING:, INFO:, FINE:), then any st
 EXAMPLES
   plog search prod -c am-everything --since 1h --level error
   plog search dev -c idm-core --since 30m -q '/payload co "Script"'
+  plog stats dev -c idm-activity --since 24h -q '/payload/objectId co "<id>"' --group operation,userId
   plog search prod -c environment-access --since 7d -q '/payload/eventName eq "ESV-ACCESS-OUTCOME"'
 ```
 

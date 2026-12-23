@@ -35,6 +35,16 @@ The first release: PAIC logs for coding agents and log engines, read-only.
 
 - plog never changes a tenant. Output files and profiles are readable by their owner only, and `plog-out/` ignores itself in git. `--mask` hides tokens, passwords, cookies and emails in what is printed.
 
+### Changed since 0.1.0-rc.4
+
+From everyday questions asked of real tenants.
+
+- **Record changes (idm-activity) are described** by operation and record, `PATCH managed/<type>/<id>`, in `trace` and `patterns`; they were blank, because their message is empty. Changed fields are added in brackets, and the status when it isn't a success. `patterns` counts them by operation and record type, and no longer mixes creates and updates of AM's config.
+- **Syncs (idm-sync, idm-recon) are described** by mapping, action and situation, `sync <mapping> CREATE (ABSENT)`; a failed one with its status and reason too. `patterns` counts them by mapping, action, situation and status.
+- **`trace`: `problems` also lists** answers with a 5xx, and record changes and syncs that failed, although the tenant logs them at level INFO. They come after messages with an exception and before frequent warnings. In a timeline that doesn't fit they are kept like errors.
+- **`trace`: after a 5xx from IDM, `next` starts with the idm-core search** for that moment. IDM logs the exception of a failed script without a transaction id, so `trace` can't find it, and doesn't guess.
+- **Help:** `plog help sources` and `changes -h` say that the history of users and other records is in idm-activity; `help sources` has the command, and says what else is where. `plog help shipping` and [shipping.md](docs/shipping.md) show how to find a transaction id in Elasticsearch and Loki: by its beginning, since most events add `/0` or similar to it. The skill has the question "What happened to this record?".
+
 ### Changed since 0.1.0-rc.2
 
 From tests on real tenants. The first two can change what a script or a test expects.

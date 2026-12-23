@@ -1,5 +1,7 @@
 import {
+  deedOf,
   describeEvent,
+  failedQuietly,
   headerLogger,
   levelOf,
   lineKind,
@@ -52,7 +54,8 @@ export function traceLine(e: LogEvent): TraceLine {
   const base = { time: timeOf(e), source, level };
   const text = textOf(e);
   const p = isPlainObject(e.payload) ? e.payload : {};
-  const debug = text !== undefined || typeof p.message === "string";
+  const message = typeof p.message === "string" && p.message.trim() !== "";
+  const debug = text !== undefined || (message && !deedOf(e));
   if (debug) {
     const logger = typeof p.logger === "string" ? p.logger : text ? headerLogger(text) : undefined;
     const weight: Weight =
@@ -70,13 +73,15 @@ export function traceLine(e: LogEvent): TraceLine {
   const name = String(p.eventName ?? "");
   const [elapsed] = valuesAt(p, ["response", "elapsedTime"]);
   const took = typeof elapsed === "number" ? ` (${elapsed} ms)` : "";
-  const weight: Weight = /ATTEMPT$/.test(name)
-    ? "detail"
-    : /TREE-LOGIN-COMPLETED$/.test(name)
-      ? "result"
-      : isPlainObject(p.http)
-        ? "request"
-        : "step";
+  const weight: Weight = failedQuietly(e)
+    ? "error"
+    : /ATTEMPT$/.test(name)
+      ? "detail"
+      : /TREE-LOGIN-COMPLETED$/.test(name)
+        ? "result"
+        : isPlainObject(p.http)
+          ? "request"
+          : "step";
   return { ...base, weight, text: `${describeEvent(e)}${took}` };
 }
 

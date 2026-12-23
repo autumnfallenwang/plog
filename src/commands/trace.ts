@@ -83,7 +83,7 @@ export const trace: CommandSpec = {
       {
         name: "problems",
         description:
-          "up to 5 warnings and errors as patterns: those with an exception (cause) first, then the most frequent",
+          "up to 5 patterns: messages with an exception (cause), answers with a 5xx, failed record changes and syncs, then the most frequent warnings and errors",
       },
       { name: "more_problems", description: "how many more there are, if any" },
       { name: "timeline", description: "lines of time (UTC), source, what happened" },
@@ -95,7 +95,7 @@ export const trace: CommandSpec = {
   exitCodes: analysisExitCodes,
   notes: [
     "The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same browser's next requests share.",
-    "idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their stack traces don't, so search idm-core around that time for more.",
+    "idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their stack traces don't, and neither do the errors of a failed script: after a 5xx from IDM, next has the idm-core search for that moment. What it finds can belong to another request of the same second.",
     "A narrow window is much faster: looking through a day of idm-core for an id can take the tenant a minute or more; -c without idm-core skips that.",
     `Nothing found usually means the window: the id must be within it, events arrive late (${LATE}), and the tenant keeps 30 days.`,
   ],

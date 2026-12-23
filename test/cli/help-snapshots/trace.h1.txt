@@ -63,7 +63,9 @@ NOTES
   - The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same
     browser's next requests share.
   - idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their
-    stack traces don't, so search idm-core around that time for more.
+    stack traces don't, and neither do the errors of a failed script: after a 5xx from IDM, next
+    has the idm-core search for that moment. What it finds can belong to another request of the
+    same second.
   - A narrow window is much faster: looking through a day of idm-core for an id can take the tenant
     a minute or more; -c without idm-core skips that.
   - Nothing found usually means the window: the id must be within it, events arrive late (usually

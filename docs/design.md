@@ -214,7 +214,7 @@ plog patterns (<name> -c <source[,source]> | --in <path>) (--since <dur> | --fro
 
 Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): each with its count, source, level, logger, root cause, first and last time, and a transaction id to follow.
 - Ids, numbers, hosts, times, addresses and tokens become placeholders (`<id>`, `<n>`), so messages that are alike count together; JSON in a message becomes its key names, and similar messages of one logger merge, the differing words shown as `<*>`. Two messages that name different exceptions never merge.
-- An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status).
+- An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status, the record and what was done to it, the mapping and what the sync did). Record changes count by operation and record type, syncs by mapping, action, situation and status; those never merge ([ADR 0034](adr/0034-what-failed-without-an-error-line.md)).
 - `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`. On a tenant at most 20,000 events are read for it (`--max-events` sets another limit), spread over the whole time when there are more; `vs_baseline.sampled` and the `baseline_sampled` warning say so ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
 ### trace
@@ -226,7 +226,8 @@ plog trace (<name> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>)
 
 One transaction across AM and IDM as a timeline ([ADR 0024](adr/0024-trace-and-changes.md)).
 - It searches for the **root** of the id (`<id>/0/1` → `<id>`; `<uuid>-request-3` → `<uuid>`), which also finds what AM asked of IDM and the journey's other requests; `--exact` keeps to the id as given. Two searches run side by side: the JSON sources by `/payload/transactionId`, idm-core by text.
-- `timeline`: steps, results, requests, warnings and errors on a line each, in order; quieter debug lines between them folded into counts. `timeline.txt` has a line for every event. Also `journeys` (how each ended) and `problems` (as patterns: those with an exception first, then the most frequent; `more_problems` counts the rest).
+- `timeline`: steps, results, requests, warnings and errors on a line each, in order; quieter debug lines between them folded into counts. `timeline.txt` has a line for every event. Also `journeys` (how each ended) and `problems` (as patterns: those with an exception first, then answers with a 5xx and failed record changes and syncs, then the most frequent warnings and errors; `more_problems` counts the rest).
+- `next`: `patterns` and `changes` around the transaction; after a 5xx from IDM first the idm-core search for that moment, since its exceptions carry no id ([ADR 0034](adr/0034-what-failed-without-an-error-line.md)).
 
 ### changes
 

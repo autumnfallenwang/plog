@@ -125,21 +125,79 @@ function pathOnly(url: string): string {
 
 const words = (...parts: Array<string | undefined>) => parts.filter(Boolean).join(" ");
 
+/** An audit event whose fields, not its message, say what happened (ADR 0034). */
+export interface Deed {
+  /** In one line: `PATCH managed/user/<id> [mail]`, `sync <mapping> CREATE (ABSENT)`. */
+  text: string;
+  /** The same for patterns: a record by its type, without the fields that changed. */
+  template: string;
+  /** What two events must share to be one pattern. */
+  kind: string;
+  failed: boolean;
+}
+
+/** managed/user/<id>, internal/role/<id>, system/ldap/account/<id>: the part before the id. */
+const RECORD = /^((?:managed|internal)\/[^/]+|system\/[^/]+\/[^/]+)\/.+$/s;
+
+/**
+ * What was done to an object (idm-activity, the config sources), or what a sync did (idm-sync,
+ * idm-recon). Their message is empty, or repeats the operation, unless something went wrong.
+ */
+export function deedOf(e: LogEvent): Deed | undefined {
+  const p = e.payload;
+  if (!isPlainObject(p) || typeof p.logger === "string") return undefined;
+  const operation = str(p.operation);
+  const object = str(p.objectId);
+  const mapping = str(p.mapping);
+  if (!operation && !object && !mapping) return undefined;
+  const name = str(p.eventName);
+  const status = pick(p, "status", "result", "response/status");
+  const failed = status !== undefined && !/^SUCCESS/i.test(status);
+  const message = typeof p.message === "string" ? firstLine(p.message.trim()) : "";
+  const more = message && message.toLowerCase() !== operation?.toLowerCase() ? message : undefined;
+  const end = (line: string) => (more ? `${line}: ${more}` : line);
+  const outcome = failed ? `→ ${status}` : undefined;
+  if (mapping) {
+    const situation = str(p.situation);
+    const did = [mapping, str(p.action), situation && `(${situation})`, outcome];
+    const line = words(name ?? "sync", ...did);
+    return { text: end(line), template: end(line), kind: line, failed };
+  }
+  // IDM's name for these events, activity, says no more than the source does.
+  const what = words(name === "activity" ? undefined : name, operation);
+  const type = object?.replace(RECORD, "$1/<id>");
+  const fields = Array.isArray(p.changedFields) ? p.changedFields.map(String).join(",") : "";
+  const text = end(words(what, object, fields && `[${fields}]`, outcome));
+  if (type === object) return { text, template: text, kind: words(what, outcome), failed };
+  const line = words(what, type, outcome);
+  return { text, template: end(line), kind: line, failed };
+}
+
+/** Whether a request was answered with a 5xx: the server's own failure. */
+export function serverError(e: LogEvent): boolean {
+  return /^5\d\d$/.test(pick(e.payload, "response/statusCode") ?? "");
+}
+
+/** Whether an event reports a failure that its level, INFO, doesn't show (ADR 0034). */
+export function failedQuietly(e: LogEvent): boolean {
+  return serverError(e) || deedOf(e)?.failed === true;
+}
+
 /**
  * What an event says, in one line: its message (with the exception's first line), or for audit
  * and access events, which have none, their own facts: the journey and its result, the node and
- * its outcome, the request and its status, the object and what was done to it.
+ * its outcome, the request and its status, the object and what was done to it, the sync.
  */
 export function describeEvent(e: LogEvent): string {
   const text = textOf(e);
   if (text !== undefined) return firstLine(withoutLevel(text));
   const p = e.payload;
   if (!isPlainObject(p)) return "";
-  if (typeof p.message === "string") {
-    const cause = typeof p.exception === "string" ? firstLine(p.exception) : undefined;
-    const said = firstLine(p.message);
-    return cause && !p.message.includes(cause) ? `${said} ← ${cause}` : said;
-  }
+  const message = typeof p.message === "string" ? p.message.trim() : "";
+  const said = deedOf(e)?.text ?? firstLine(message);
+  const cause = typeof p.exception === "string" ? firstLine(p.exception) : "";
+  if (said) return cause && !message.includes(cause) ? `${said} ← ${cause}` : said;
+  if (cause) return cause;
   const name = str(p.eventName);
   const info = "entries/info";
   const node = pick(p, `${info}/displayName`, `${info}/nodeType`);
@@ -159,12 +217,8 @@ export function describeEvent(e: LogEvent): string {
     const why = pick(p, "response/detail/reason");
     return words(name, method, url && pathOnly(url), answer && `→ ${answer}`, why && `(${why})`);
   }
-  const object = pick(p, "objectId");
-  const operation = pick(p, "operation", "request/operation");
-  if (object || operation) {
-    const fields = Array.isArray(p.changedFields) ? p.changedFields.map(String).join(",") : "";
-    return words(name, operation, object, fields && `[${fields}]`, status && `→ ${status}`);
-  }
+  const operation = pick(p, "request/operation");
+  if (operation) return words(name, operation, status && `→ ${status}`);
   return words(
     name,
     pick(p, "component"),

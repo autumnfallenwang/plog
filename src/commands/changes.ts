@@ -119,6 +119,7 @@ export const changes: CommandSpec = {
   },
   exitCodes: analysisExitCodes,
   notes: [
+    "This is about configuration. What happened to a user or another record is in idm-activity (plog help sources has the command).",
     "no_change: saved without a difference. full_replace: at least half of the top-level keys, and 3 or more, are gone. duplicate_entry: a list now holds the same entry twice. failed: the environment API refused it.",
     "A journey save writes every node; it is one change, with nodes_changed naming the nodes that differ.",
     "AM saves journeys as its internal user, dsameuser. plog finds the admin by the session the save was made in (recorded_as in changes.json); only when the session's start can't be found does by stay dsameuser.",

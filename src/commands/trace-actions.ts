@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { timeOf } from "../core/events";
+import { failedQuietly, serverError, timeOf, valuesAt } from "../core/events";
 import { type ExitCode, UsageError } from "../core/exit";
 import { printCompact } from "../core/io";
 import type { LogEvent } from "../core/logapi";
 import { printer } from "../core/mask";
-import { byWeight, causeOf, Miner, RecordReader, templateOf } from "../core/patterns";
+import { byWeight, causeOf, Miner, type Pattern, RecordReader, templateOf } from "../core/patterns";
 import { MINUTE_MS } from "../core/time";
 import { lineText, timeline, traceFacts, traceLine, transactionRoot } from "../core/trace";
 import type { RunContext } from "../help/spec";
@@ -104,12 +104,24 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
   const facts = traceFacts(events);
   const miner = new Miner();
   const reader = new RecordReader();
-  for (const r of [...events.flatMap((e) => reader.push(e)), ...reader.flush()]) miner.add(r);
-  // The one message with an exception says more than the script warning logged nine times.
-  const bad = miner
+  const failures = new Miner();
+  for (const e of events) {
+    for (const r of reader.push(e)) (failedQuietly(e) ? failures : miner).add(r);
+  }
+  for (const r of reader.flush()) miner.add(r);
+  const logged = miner
     .ranked()
     .filter((p) => /^(ERROR|SEVERE|FATAL|WARN|WARNING)$/.test(p.level ?? ""))
     .sort(byWeight);
+  // The one message with an exception says more than the script warning logged nine times, and so
+  // does a request answered with a 500, which the tenant logs at level INFO.
+  const failed = failures.ranked().sort(byWeight);
+  const thrown = (p: Pattern) => p.causes.size > 0;
+  const bad = [
+    ...[...failed, ...logged].filter(thrown).sort(byWeight),
+    ...failed.filter((p) => !thrown(p)),
+    ...logged.filter((p) => !thrown(p)),
+  ];
   const file = join(input.dir, "timeline.txt");
   writeTextFile(io, file, lines.map((l) => `${lineText(l, 2000)}\n`).join(""));
 
@@ -165,9 +177,11 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
       new Date(Math.min(Math.ceil((lastAt + 30 * MINUTE_MS) / 1000) * 1000, io.now().getTime())),
     );
     const next: string[] = [];
-    if (bad.length) {
+    const answer = events.find((e) => e.source === "idm-access" && serverError(e));
+    if (answer) next.push(idmCoreSearch(input.conn, answer));
+    if (logged.length) {
       next.push(
-        `plog patterns ${input.conn} -c ${bad[0]?.source} --level warn --from ${from} --to ${to}`,
+        `plog patterns ${input.conn} -c ${logged[0]?.source} --level warn --from ${from} --to ${to}`,
       );
     }
     if (bad.length || facts.journeys.some((j) => j.result === "FAILED")) {
@@ -176,4 +190,21 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
     }
     return next;
   }
+}
+
+/** A failed IDM request takes its time to fail; looking further back finds other requests' errors. */
+const LOOK_BACK_MS = 10_000;
+
+/**
+ * The search for what IDM logged while a request failed. Its exceptions carry no transaction id,
+ * and are lines of their own without a level, so --level wouldn't find them (ADR 0034).
+ */
+function idmCoreSearch(conn: string, answer: LogEvent): string {
+  const at = timeOf(answer);
+  const [elapsed] = valuesAt(answer.payload, ["response", "elapsedTime"]);
+  const took = typeof elapsed === "number" ? Math.min(elapsed, LOOK_BACK_MS) : LOOK_BACK_MS;
+  const second = (ms: number) => short(new Date(ms * 1000));
+  const from = second(Math.floor((at - took) / 1000));
+  const to = second(Math.ceil((at + 1000) / 1000));
+  return `plog search ${conn} -c idm-core --from ${from} --to ${to} -q '/payload co "Exception" or /payload sw "SEVERE:"'`;
 }

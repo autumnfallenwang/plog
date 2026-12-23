@@ -1,4 +1,5 @@
 import {
+  deedOf,
   describeEvent,
   firstLine,
   headerLogger,
@@ -27,6 +28,8 @@ export interface LogRecord {
   cause?: string;
   time: string;
   txid?: string;
+  /** What another message must share to be the same pattern, however alike the words are. */
+  kind?: string;
 }
 
 /** The deepest cause of a stack trace, or its first line. */
@@ -60,17 +63,19 @@ export class RecordReader {
     const time = typeof e.timestamp === "string" ? e.timestamp : "";
     if (text === undefined) {
       const p = isPlainObject(e.payload) ? e.payload : {};
-      const message = typeof p.message === "string" ? p.message : undefined;
+      const message = typeof p.message === "string" ? headline(p.message) : "";
+      const deed = deedOf(e);
       const trace = typeof p.exception === "string" ? p.exception : undefined;
       return [
         {
           source,
           level: levelOf(e),
           logger: typeof p.logger === "string" ? p.logger : undefined,
-          text: message !== undefined ? headline(message) : describeEvent(e),
+          text: deed?.template ?? (message || describeEvent(e)),
           cause: trace ? rootCause(trace) : undefined,
           time,
           txid: txidOf(e),
+          kind: deed?.kind,
         },
       ];
     }
@@ -219,7 +224,7 @@ export class Miner {
     phase: "window" | "baseline" = "window",
   ): { pattern?: Pattern; isNew: boolean } {
     const words = tokens(normalise(r.text));
-    const key = `${r.source}\t${r.level ?? ""}\t${r.logger ?? ""}\t${words.length}`;
+    const key = [r.source, r.level, r.logger, r.kind, words.length].join("\t");
     let group = this.groups.get(key);
     if (!group) {
       group = [];
