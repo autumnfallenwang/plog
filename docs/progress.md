@@ -4,6 +4,10 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-23
+
+- **`0.1.0-rc.5` prepared:** rc.4 with the five fixes below, for the 8 tests on real tenants that failed.
+
 ## 2026-12-22
 
 - **Tests on real tenants with `0.1.0-rc.4`:** all 68 from before pass. Of 22 new ones, with the questions asked every day, 14 pass; 8 failed for five reasons, fixed on `fix/record-and-sync-lines` ([ADR 0034](adr/0034-what-failed-without-an-error-line.md), [changelog](../CHANGELOG.md)):
