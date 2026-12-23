@@ -1,6 +1,6 @@
 # 0009: Output contract: files, one JSON summary, exit codes
 
-- **Status:** accepted; exit code 1 added by [ADR 0019](0019-shared-options-exit-codes-home.md); amended 2026-12-21 in M4 (original events, metadata only in the summary)
+- **Status:** accepted; exit code 1 added by [ADR 0019](0019-shared-options-exit-codes-home.md); amended 2026-12-21 in M4 (original events, metadata only in the summary); samples are plain, not masked, since [ADR 0032](0032-plain-output-mask-is-an-option.md)
 - **Date:** 2026-12-21
 
 ## Context

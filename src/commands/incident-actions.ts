@@ -8,6 +8,9 @@ import {
   type Facts,
   type Finding,
   findings,
+  mostImportant,
+  outageStarts,
+  type Partly,
   patternText,
   ranked,
   readLogins,
@@ -17,13 +20,13 @@ import {
 } from "../core/incident";
 import { printCompact } from "../core/io";
 import type { LogEvent } from "../core/logapi";
-import { maskText } from "../core/mask";
+import { printer } from "../core/mask";
 import { Miner, normalise, RecordReader } from "../core/patterns";
 import { durationText } from "../core/stats";
 import { HOUR_MS, MINUTE_MS, parseDuration, RETENTION_MS, utc, type Window } from "../core/time";
 import type { RunContext } from "../help/spec";
 import { findChanges } from "./changes-actions";
-import { wholeNumber } from "./fetch";
+import { type Warning, wholeNumber } from "./fetch";
 import {
   finish,
   type Input,
@@ -58,8 +61,10 @@ const SOURCES = [
   "idm-config",
   "environment-access",
 ];
-/** Enough to see every pattern of an hour gone wrong; the summary says when it was reached. */
+/** Enough to see every pattern of an hour gone wrong; the summary says when it wasn't all. */
 const MAX_ERRORS = 20_000;
+/** Lines of the report's timeline. */
+const REPORT_LINES = 200;
 
 export async function runIncident(ctx: RunContext): Promise<ExitCode> {
   const { io } = ctx;
@@ -72,9 +77,10 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
       ? 2 * HOUR_MS
       : parseDuration(o.before, "--before", `${EXAMPLE.tenant} --before 6h`);
   const top =
-    o.top === undefined ? 20 : wholeNumber(o.top, "--top", "lines", `${EXAMPLE.tenant} --top 40`);
+    o.top === undefined ? 30 : wholeNumber(o.top, "--top", "lines", `${EXAMPLE.tenant} --top 40`);
   const input = await openInput(ctx, conn, o, EXAMPLE);
-  const maxEvents = asked.maxEvents ?? MAX_ERRORS;
+  // A saved file costs no requests, so it is read whole.
+  const maxEvents = asked.maxEvents ?? (input.conn === null ? undefined : MAX_ERRORS);
 
   // A whole file has no time before its window: everything in it is the window.
   const window = asked.window;
@@ -90,37 +96,67 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
 
   const logins: LogEvent[] = [];
   const five: LogEvent[] = [];
-  const read = (source: string, filter: string, file: string, into: LogEvent[], w = context) =>
-    input.read({ sources: [source], window: w, filter, maxEvents, file }, (e) => void into.push(e));
-  // Error messages are read apart for the window and the time before it: on a noisy tenant the
-  // cap would otherwise be used up before the window begins (live).
-  const errors = levelFilter("error") as string;
+  const read = (source: string, filter: string, file: string, into: LogEvent[]) =>
+    input.read(
+      { sources: [source], window: context, filter, maxEvents, file },
+      (e) => void into.push(e),
+    );
   const parts = [
-    { source: "am-core", name: "am-errors", said: "AM" },
-    { source: "idm-core", name: "idm-errors", said: "IDM" },
+    { source: "am-core", name: "am-errors", said: "AM" as const },
+    { source: "idm-core", name: "idm-errors", said: "IDM" as const },
   ].map((p) => ({ ...p, window: [] as LogEvent[], before: [] as LogEvent[] }));
   const earlier = context && window && context.from < window.from;
-  const messages = Promise.all(
-    parts.map(async (p) => ({
-      ...p,
-      read: await read(p.source, errors, `${p.name}.jsonl`, p.window, window),
-      ...(earlier
-        ? {
-            baseline: await read(p.source, errors, `${p.name}-before.jsonl`, p.before, {
-              from: context.from,
-              to: window.from,
-            }),
-          }
-        : {}),
-    })),
+  const loginsRead = read(
+    "am-authentication",
+    '/payload/eventName eq "AM-TREE-LOGIN-COMPLETED"',
+    "logins.jsonl",
+    logins,
   );
+  // The logins say when an outage began, so the errors around it are read whole and the others as
+  // a sample: oldest first, a noisy tenant's errors would end before the outage (live, ADR 0033).
+  const messages = loginsRead.then(() => {
+    const focus =
+      input.conn !== null && window && context
+        ? outageStarts(
+            readLogins(logins, {
+              context: context.from.getTime(),
+              from: window.from.getTime(),
+              to: window.to.getTime(),
+            }),
+          )
+        : [];
+    const most = maxEvents ?? MAX_ERRORS;
+    const around = { focus, whole: most, rest: focus.length ? Math.ceil(most / 2) : most };
+    const readErrors = (source: string, file: string, into: LogEvent[], w?: Window) =>
+      input.read(
+        {
+          sources: [source],
+          window: w,
+          filter: levelFilter("error") as string,
+          maxEvents,
+          around,
+          file,
+        },
+        (e) => void into.push(e),
+      );
+    return Promise.all(
+      parts.map(async (p) => ({
+        ...p,
+        focused: focus.length > 0,
+        read: await readErrors(p.source, `${p.name}.jsonl`, p.window, window),
+        ...(earlier
+          ? {
+              baseline: await readErrors(p.source, `${p.name}-before.jsonl`, p.before, {
+                from: context.from,
+                to: window.from,
+              }),
+            }
+          : {}),
+      })),
+    );
+  });
   const [a, b, changed, said] = await Promise.all([
-    read(
-      "am-authentication",
-      '/payload/eventName eq "AM-TREE-LOGIN-COMPLETED"',
-      "logins.jsonl",
-      logins,
-    ),
+    loginsRead,
     read("idm-access", '/payload/response/statusCode sw "5"', "idm-5xx.jsonl", five),
     findChanges(io, input, { window: context, maxEvents }, true, "changes.jsonl"),
     messages,
@@ -129,7 +165,10 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
     a,
     b,
     changed.result,
-    ...said.flatMap((p) => (p.baseline ? [p.baseline, p.read] : [p.read])),
+    ...said.flatMap((p) => [
+      ...(p.baseline ? [comparedWithSample(p.baseline, p.said)] : []),
+      sampleIsPartial(p.read, p.focused),
+    ]),
   ];
 
   const times = [...logins, ...five, ...parts.flatMap((p) => p.window)]
@@ -169,12 +208,18 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
     restarts: changed.restarted,
     patterns: miner.ranked(),
     failures,
-    partly: said
-      .filter((p) => p.read.truncated)
-      .map((p) => ({ who: p.said, upTo: Date.parse(p.read.covered?.last ?? "") })),
+    partly: [
+      ...(a.truncated ? [upTo("logins", a)] : []),
+      ...said.flatMap((p): Partly[] => {
+        if (p.read.truncated) return [upTo(p.said, p.read)];
+        if (p.read.focusSampled) return [{ who: p.said, how: "all" }];
+        if (p.read.sampled) return [{ who: p.said, how: p.focused ? "rest" : "all" }];
+        return [];
+      }),
+    ],
   };
 
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const see: See = (what, f, t) => {
     if (input.conn === null) return undefined;
     const at = (ms: number) => short(new Date(Math.floor(Math.min(ms, now) / 1000) * 1000));
@@ -189,7 +234,6 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
   const report = join(input.dir, "report.md");
   writeTextFile(io, report, markdown(facts, found, timeline, { input, result, tidy }));
 
-  const lines = timeline.map((i) => `${clock(i.at)}  ${i.text}`);
   printCompact(io, {
     ...inputSummary(ctx, input, { ...asked, filter: undefined }, o, result),
     before: context ? { from: utc(context.from), to: utc(new Date(from)) } : null,
@@ -208,7 +252,7 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
       all: facts.patterns.length,
       new: facts.patterns.filter((p) => p.baseline === 0).length,
     },
-    timeline: shorten(lines, top),
+    timeline: timelineLines(timeline, top),
     files: {
       report: shown(io, report),
       events: [...new Set([...reads.map((r) => r.file), ...changed.files])],
@@ -217,16 +261,44 @@ export async function runIncident(ctx: RunContext): Promise<ExitCode> {
   return finish(result, o.strict);
 }
 
-/** The first and the last lines, since both ends of an incident matter; says what is between. */
-function shorten(lines: readonly string[], top: number): string[] {
-  if (lines.length <= top) return [...lines];
-  const head = Math.ceil(top / 2);
-  const tail = top - head;
+/** The lines that matter most, in time order; the last one says what is left out. */
+function timelineLines(items: readonly TimelineItem[], top: number): string[] {
+  const { items: kept, leftOut } = mostImportant(items, top);
+  const more = [
+    leftOut.others ? `${leftOut.others} changes or instance starts` : "",
+    leftOut.errors ? `${leftOut.errors} new errors` : "",
+  ].filter(Boolean);
   return [
-    ...lines.slice(0, head),
-    `… ${lines.length - top} more in report.md`,
-    ...(tail ? lines.slice(-tail) : []),
+    ...kept.map((i) => `${clock(i.at)}  ${i.text}`),
+    ...(more.length ? [`… left out: ${more.join(", ")} (see report.md)`] : []),
   ];
+}
+
+const upTo = (who: Partly["who"], r: ReadResult): Partly => ({
+  who,
+  how: "upTo",
+  upTo: Date.parse(r.covered?.last ?? ""),
+});
+
+/** The window's errors as a sample: the report isn't complete, so the summary says "truncated". */
+function sampleIsPartial(r: ReadResult, focused: boolean): ReadResult {
+  if (r.truncated || !(r.sampled || r.focusSampled)) return r;
+  const reason =
+    focused && !r.focusSampled
+      ? "too many errors: a sample, but for those around the start of the outage"
+      : "too many errors: a sample, spread over the window";
+  return { ...r, truncated: true, reason };
+}
+
+/** The time before was only compared with: a sample of it makes `new` less certain. */
+function comparedWithSample(r: ReadResult, who: string): ReadResult {
+  if (!(r.sampled || r.focusSampled)) return r;
+  const warning: Warning = {
+    code: "baseline_sampled",
+    message: `${who} logged too many errors before the window to read them all, so plog compared with ${r.events.toLocaleString("en-US")} spread over that time: a rare error called new may have been there too`,
+    events: r.events,
+  };
+  return { ...r, warnings: [...r.warnings, warning] };
 }
 
 function together(
@@ -251,6 +323,7 @@ function together(
     window: window ?? null,
     events: reads.reduce((n, r) => n + r.events, 0),
     joined: reads.reduce((n, r) => n + r.joined, 0),
+    repeats: reads.reduce((n, r) => n + r.repeats, 0),
     pages: reads.reduce((n, r) => n + r.pages, 0),
     covered: first && last ? { first, last } : null,
     truncated: short_.length > 0,
@@ -290,11 +363,13 @@ function markdown(
     "## Timeline",
     "",
   );
-  const MAX = 200;
+  const shownItems = mostImportant(timeline, REPORT_LINES).items;
   if (timeline.length === 0) out.push("Nothing to show.");
   else out.push("| Time | What |", "|---|---|");
-  for (const i of timeline.slice(0, MAX)) out.push(`| ${clock(i.at)} | ${cell(i.text)} |`);
-  if (timeline.length > MAX) out.push("", `${timeline.length - MAX} more aren't shown.`);
+  for (const i of shownItems) out.push(`| ${clock(i.at)} | ${cell(i.text)} |`);
+  if (timeline.length > shownItems.length) {
+    out.push("", `${timeline.length - shownItems.length} more aren't shown.`);
+  }
 
   out.push("", "## Logins", "");
   const { window, before, outages } = f.logins;

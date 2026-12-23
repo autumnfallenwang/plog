@@ -59,6 +59,13 @@ export function preprocess(argv: readonly string[]): Preprocessed {
           tries: ["plog conn list --home ./ci-home"],
         });
       }
+      if (out.shared.home !== undefined) {
+        throw new UsageError({
+          message: "--home is given twice.",
+          why: "plog has one folder at a time, and won't drop the other one without saying so.",
+          tries: [out.shared.home, value].map((v) => `plog conn list --home ${v}`),
+        });
+      }
       out.shared.home = value;
     } else {
       out.rest.push(tok);

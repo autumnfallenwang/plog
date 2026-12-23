@@ -36,7 +36,7 @@ TOPICS (plog help <topic>)
   sources      every log source: what it holds, JSON or text payloads, typical noise
   filters      _queryFilter on PAIC logs: operators, case, levels, split entries, noise
   time         --since, --from/--to with a zone, UTC, 24-hour splitting, 30-day retention, lag
-  output       the JSON summary field by field, the files, masking
+  output       the JSON summary field by field, the files, plain output and --mask
   exit-codes   what each exit code means and what to do
   rate-limits  the 60 requests a minute every reader shares; pacing; one tail
   presets      what plog stats --preset counts, and how to add your own

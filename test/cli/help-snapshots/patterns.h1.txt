@@ -44,8 +44,9 @@ OPTIONS
                                ./plog-out/<conn>-patterns-<UTC time>/]
       --max-events <n>         Stop after n events; the summary then says "truncated". [default: no
                                cap]
-      --no-mask                Print values as they are. By default emails, tokens and credentials
-                               are masked in what is printed; files always hold the original events.
+      --mask                   Hide tokens, passwords, cookies and emails in what is printed and in
+                               the reports. By default values are shown as the tenant sent them; the
+                               events files always are.
       --strict                 Exit 5 instead of 0 when the result is truncated.
 
 EXAMPLES
@@ -59,7 +60,7 @@ EXAMPLES
 OUTPUT
   stdout:  one JSON summary: the top patterns, the new ones, next (a screen at most)
   files:   <out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent;
-           <out>/patterns.json, every pattern, masked like stdout
+           <out>/patterns.json, every pattern
 
 EXIT CODES
   0  done (also when 0 events or truncated)
@@ -72,8 +73,9 @@ EXIT CODES
 NOTES
   - With the baseline_sampled warning, a rare pattern marked new may have been there before, and the
     baseline counts are those of the sample.
-  - In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON
-    value with those keys, and <*> is a word that differs between messages.
+  - In a template, <n>, <id>, <host>, <time> and the like stand for values that differ from message
+    to message, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between
+    messages.
   - cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.
   - Audit and access events have no message, so plog describes them: the journey and result, or the
     request and status.

@@ -117,7 +117,7 @@ describe("plog stats", () => {
     expect(r.out.length).toBeLessThan(8000);
   });
 
-  it("masks what it prints, and --no-mask doesn't", async () => {
+  it("prints values as they are, and --mask hides them (ADR 0032)", async () => {
     const events = series(2, (t) => treeLogin(t, "FAILED"));
     const argv = [
       "stats",
@@ -129,10 +129,16 @@ describe("plog stats", () => {
       "--group",
       "principal",
     ];
-    const masked = await h.plog(argv, { tenant: fakeTenant({ events }) });
-    expect(masked.json.groups).toEqual({ "<email>": 2 });
-    const plain = await h.plog([...argv, "--no-mask"], { tenant: fakeTenant({ events }) });
+    const plain = await h.plog(argv, { tenant: fakeTenant({ events }) });
     expect(plain.json.groups).toEqual({ "demo@example.com": 2 });
+    const masked = await h.plog([...argv, "--mask"], { tenant: fakeTenant({ events }) });
+    expect(masked.json.groups).toEqual({ "<email>": 2 });
+    const gone = await h.plog([...argv, "--no-mask"], { tenant: fakeTenant({ events }) });
+    expect(gone.code).toBe(2);
+    expect(gone.err).toContain("there is no --no-mask");
+    expect(gone.err).toContain(
+      "try:  plog stats dev -c am-authentication --since 1h --group principal\n",
+    );
   });
 
   it("takes presets from presets.yaml, and names them when one is mistyped", async () => {
@@ -456,6 +462,30 @@ describe("plog trace", () => {
     expect(file("t/idm-core.jsonl")).toContain("sent mail");
   });
 
+  it("names the message with an exception before the frequent ones, and counts the others", async () => {
+    const id = `${U}-request-4/0`;
+    const noise = Array.from({ length: 6 }, (_, k) =>
+      Array.from({ length: 9 - k }, (_, i) =>
+        amMessage(ago(20, 10 + i), "script warning ".repeat(k + 1), { level: "WARNING", txid: id }),
+      ),
+    ).flat();
+    const broken = amMessage(ago(20, 30), "Node processing failed", {
+      txid: id,
+      exception: "org.example.NodeException: no\nCaused by: java.net.ConnectException: refused",
+    });
+    const r = await h.plog(["trace", "dev", id, "--since", "1h"], {
+      tenant: fakeTenant({ events: byTime([...noise, broken]) }),
+    });
+    expect(r.json.problems).toHaveLength(5);
+    expect(r.json.problems[0]).toMatchObject({
+      count: 1,
+      template: "Node processing failed",
+      cause: "java.net.ConnectException: refused",
+    });
+    expect(r.json.problems[1].count).toBe(9);
+    expect(r.json.more_problems).toBe(2);
+  });
+
   it("--exact keeps to one id, and a saved file needs no profile or window", async () => {
     const exact = await h.plog(["trace", "dev", `${U}-request-3/0`, "--since", "1h", "--exact"], {
       tenant: fakeTenant({ events }),
@@ -503,7 +533,7 @@ describe("plog changes", () => {
     ...idmCore(ago(33), "INFO"),
   ]);
 
-  it("lists who changed what, with a diff that hides secrets, and the restart", async () => {
+  it("lists who changed what, with a plain diff, and the restart", async () => {
     const tenant = fakeTenant({ events });
     const r = await h.plog(["changes", "dev", "--since", "1h", "-o", "c"], { tenant });
     expect(r.code, r.err).toBe(0);
@@ -519,15 +549,24 @@ describe("plog changes", () => {
     expect(connector).toMatchObject({ object: "MyConnector", op: "UPDATE" });
     expect(connector.diff).toEqual([
       "~ /enabled: true → false",
-      "~ /configurationProperties/password: <masked> → <masked>",
+      "~ /configurationProperties/password: hunter2 → hunter3",
     ]);
     expect(r.json.items.map((i: { object: string }) => i.object)).not.toContain("x");
     expect(r.json.restarts).toMatchObject([
       { asked: ago(38), idm_ready: "+4m", am_started: "+8m" },
     ]);
-    expect(r.out + file("c/changes.json")).not.toContain("hunter");
+    expect(file("c/changes.json")).toContain("hunter2 → hunter3");
     expect(file("c/events.jsonl")).toContain("hunter2");
     expect(tenant.requests.filter((q) => q.url.includes("/monitoring/logs?"))).toHaveLength(2);
+  });
+
+  it("--mask hides secrets and people, on stdout and in changes.json", async () => {
+    const argv = ["changes", "dev", "--since", "1h", "--mask", "-o", "m"];
+    const r = await h.plog(argv, { tenant: fakeTenant({ events }) });
+    const connector = r.json.items.find((i: { type: string }) => i.type === "connector");
+    expect(connector.diff).toContain("~ /configurationProperties/password: <masked> → <masked>");
+    expect(r.out + file("m/changes.json")).not.toMatch(/hunter|@example\.com/);
+    expect(file("m/events.jsonl")).toContain("hunter2");
   });
 
   /** repo.ds replaced by an object without most of its keys, too large for one entry. */

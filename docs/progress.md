@@ -6,6 +6,15 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-22
 
+- **Tests on real tenants with `0.1.0-rc.2`:** 50 of 66 passed; the other 16 were 13 known problems offline and the same causes live. All are fixed on `fix/real-tenant-findings`; the [changelog](../CHANGELOG.md) lists each change since rc.2.
+  - **Plain output, `--mask` as an option** ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md)): masking hid values that were asked for, and missed cookies written inside a message.
+  - **Counted twice:** the tenant starts each page with the last event of the one before. Checked with 28 read-only requests, two sources and two page sizes: one identical event at each of 24 page edges, none missing, none twice within a page. Written once now, and counted ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)).
+  - **`incident` missed the start of an outage** on a busy tenant: 20,000 errors, oldest first, ended before it. It finds the outage from the logins now and reads the errors around it whole. On the saved outage the timeline went from 246 entries, cut in the middle, to 30 lines with every login, restart and change.
+  - **`trace`** had the only message with an exception in ninth place of nine; it's the first now.
+  - **Input that misled:** `-c a -c b` searched only `b`; some suggested commands failed themselves; `mark:step-3` didn't find "step 3".
+  - **`watch`** printed 1,302 NEW lines in 87 minutes of that outage; now at most 5 a minute, and a count.
+  - **Checked:** 895 tests on Node 26, Node 22.12 and Bun; the release files built and tried on Linux; 16 faults put in on purpose, all caught. The fake tenant repeats events at page edges now, as the real one does. New tests found two more: masking a very long text took minutes (one rule tried again from every letter), and in a pattern part of a cookie's value stayed visible. A copy of the offline tests passes, but for three that expect hidden values without `--mask`. Not yet run again on a real tenant.
+
 - **`0.1.0-rc.1` is on npm,** published by hand, the same file as built from `main`; npm trusts `release.yml` now. npm accepted it at once and showed it two minutes later, so the pipeline waits for that before the release page goes public. `0.1.0-rc.2` is the first to go through the pipeline.
 
 - **`0.1.0-rc.1` prepared,** for the one publish by hand that npm needs before it can trust the pipeline. On GitHub the `release` environment now asks for a reviewer, and nobody can move or delete a `v*` tag.

@@ -66,6 +66,11 @@ export interface TenantOptions {
   tail?: ReadonlyArray<readonly FakeEvent[]>;
   /** The most events a page holds (the real tenant: 1,000), to make paging cheap to test. */
   pageSize?: number;
+  /**
+   * Start each page with the last event of the one before, as the live tenant does at every page
+   * edge (28 requests, two sources, two page sizes; ADR 0033). Default true; false: never.
+   */
+  repeatsAtEdges?: boolean;
   /** X-RateLimit-Remaining on the first answer; each request lowers it. Default 59. */
   remaining?: number;
   /** Answer /monitoring/logs with this exact body (for byte-for-byte checks). */
@@ -258,11 +263,9 @@ export function fakeTenant(options: TenantOptions = {}): FakeTenant {
       const offset = cookie ? Number(Buffer.from(cookie, "base64url").toString()) : 0;
       const slice = matching.slice(offset, offset + size);
       const more = offset + size < matching.length;
-      return json(
-        200,
-        page(slice, more ? Buffer.from(String(offset + size)).toString("base64url") : null),
-        rl,
-      );
+      const again = options.repeatsAtEdges !== false && size > 1 ? 1 : 0;
+      const next = Buffer.from(String(offset + size - again)).toString("base64url");
+      return json(200, page(slice, more ? next : null), rl);
     }
 
     if (method === "GET" && url.pathname === "/monitoring/logs/sources") {

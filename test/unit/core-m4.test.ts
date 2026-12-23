@@ -11,8 +11,9 @@ import {
   levelFilter,
   usesFieldPath,
 } from "../../src/core/filters";
-import { maskEvent } from "../../src/core/mask";
+import { maskEvent, maskText, maskValue } from "../../src/core/mask";
 import { BUILT_IN_NOISE, isNoise, loadNoise } from "../../src/core/noise";
+import { normalise } from "../../src/core/patterns";
 import { rawArrayElements } from "../../src/core/rawjson";
 import {
   clampToRetention,
@@ -82,6 +83,56 @@ describe("time", () => {
     expect(
       resolveWindow({ from: "2026-12-21T17:00:00Z", to: "2026-12-21T18:01:00Z" }, NOW, "b").to,
     ).toEqual(new Date("2026-12-21T18:01:00Z"));
+  });
+
+  describe("suggests only windows that run", () => {
+    const tries = (from?: string, to?: string, since?: string) =>
+      fail(() => resolveWindow({ from, to, since }, NOW, "b")).tries;
+
+    it("corrects both ends at once", () => {
+      expect(tries("2026-12-21T10:00:00", "2026-12-21T11:00:00")[0]).toBe(
+        "b --from 2026-12-21T10:00:00Z --to 2026-12-21T11:00:00Z",
+      );
+      expect(tries("2026-12-20", "2026-12-20")).toEqual([
+        "b --from 2026-12-20T00:00:00Z --to 2026-12-21T00:00:00Z",
+      ]);
+      expect(tries("2026-12-21T11:00:00Z", "2026-12-21T10:00:00Z")).toEqual([
+        "b --from 2026-12-21T10:00:00Z --to 2026-12-21T11:00:00Z",
+      ]);
+    });
+
+    const times = [
+      undefined,
+      "2026-12-21",
+      "2026-12-21T17:30:00",
+      "2026-12-21T17:30:00Z",
+      "2026-12-21T10:00:00-05:00",
+      "2026-12-21T23:00:00",
+      "2026-12-22T01:00:00Z",
+      "2026-13-41T00:00:00Z",
+      "yesterday",
+    ];
+    it.each(times.flatMap((from) => times.map((to) => [from, to] as const)))(
+      "--from %s --to %s",
+      (from, to) => {
+        for (const since of [undefined, "1h"]) {
+          let error: UsageError | undefined;
+          try {
+            resolveWindow({ from, to, since }, NOW, "b");
+          } catch (e) {
+            error = e as UsageError;
+          }
+          for (const line of error?.tries ?? []) {
+            const [, ...words] = line.split(" ");
+            const value = (flag: string) => words[words.indexOf(flag) + 1];
+            const window = words.includes("--since")
+              ? { since: value("--since") }
+              : { from: value("--from"), to: value("--to") };
+            expect(() => resolveWindow(window, NOW, "b"), line).not.toThrow();
+          }
+        }
+      },
+    );
   });
 
   it("clamps to 30-day retention and splits into 24-hour parts", () => {
@@ -206,6 +257,57 @@ describe("mask (tail --echo)", () => {
         trackingIds: ["abc"],
       },
     });
+  });
+
+  it.each([
+    ["Cookies: a1=one two=2", "Cookies: a1=<masked> two=<masked>"],
+    [
+      "got sid=AbC.123*; lb=01; Path=/ from x",
+      "got sid=<masked>; lb=<masked>; Path=<masked> from x",
+    ],
+    ["amlbcookie=01, then more", "amlbcookie=<masked>, then more"],
+    [
+      '{"headers":{"cookie":"x"},"password":"p w","n":1}',
+      '{"headers":{"cookie":"<masked>"},"password":"<masked>","n":1}',
+    ],
+    ['body {\\"client_secret\\":\\"s3\\"}', 'body {\\"client_secret\\":\\"<masked>\\"}'],
+    [
+      "grant_type=x&client_secret=s3&password=p",
+      "grant_type=x&client_secret=<masked>&password=<masked>",
+    ],
+    // Nothing secret: a status, one pair, a filter, a list of words.
+    ["statusCode=500 for user=7", "statusCode=500 for user=7"],
+    ["uid eq 7; retry later", "uid eq 7; retry later"],
+  ])("masks cookies and secrets inside a text: %s", (text, masked) => {
+    expect(maskText(text)).toBe(masked);
+  });
+
+  /** A made-up value that starts with a number. */
+  const value = "1734251234567QWxyz";
+  it.each([
+    `Cookies: route=${value}; lb=01`,
+    `rejected sid=${value}; lb=2026-12-21T17:00:00Z.QWxyz`,
+    `sent 'Authorization: Bearer ${value}' twice`,
+    `login with password=${value}&user=x`,
+    `body {"password":"${value}"}`,
+  ])("leaves no part of a value in a pattern, where numbers are <n> already: %s", (text) => {
+    expect(maskText(normalise(text))).not.toContain("QWxyz");
+    expect(maskText(text)).not.toContain("QWxyz");
+  });
+
+  it("keeps what holds no secret in a secret-looking field, and is fast on long texts", () => {
+    expect(
+      maskValue({ clientSecret: "&{esv.name}", password: "", usePassword: true, sharedSecret: 5 }),
+    ).toEqual({
+      clientSecret: "&{esv.name}",
+      password: "",
+      usePassword: true,
+      sharedSecret: "<masked>",
+    });
+    const long = `${"aB3-".repeat(100_000)} ${"k=v;".repeat(20_000)}`;
+    const start = performance.now();
+    maskText(long);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 });
 

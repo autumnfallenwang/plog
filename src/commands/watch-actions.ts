@@ -6,7 +6,7 @@ import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import { announce, running } from "../core/live";
 import { compileFilter } from "../core/localfilter";
 import { checkSources, type LogEvent } from "../core/logapi";
-import { maskText } from "../core/mask";
+import { printer } from "../core/mask";
 import { Follower, savedEvents, savedFiles } from "../core/saved";
 import { Joiner, joinSplit } from "../core/split";
 import { durationText } from "../core/stats";
@@ -15,6 +15,7 @@ import { type Condition, parseUntil, sourcesOf } from "../core/until";
 import {
   conditionFilter,
   countsOf,
+  NewLimit,
   time,
   WATCH_SOURCES,
   Watcher,
@@ -72,12 +73,21 @@ export async function runWatch(ctx: RunContext): Promise<ExitCode> {
   const level: Level = o.level ?? "error";
   const filter = filterOf(o, level, conditions);
   const watcher = new Watcher({ level, own: o.query !== undefined, conditions });
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const text = new EventFile(join(input.dir, "watch.txt"), io);
+  const limit = new NewLimit(text.shown);
+  const lineOf = (l: WatchLine) => `${time(l.at)} ${l.kind.padEnd(7)} ${tidy(l.text)}`;
+  const say = (lines: readonly WatchLine[]) => {
+    for (const l of lines) io.out(`${lineOf(l)}\n`);
+  };
+  /** All of them to watch.txt; in a storm of new patterns only some to stdout. */
+  const tell = (lines: readonly WatchLine[], now: number) => {
+    text.write(lines.map(lineOf));
+    say(limit.pick(lines, now));
+  };
   const print = (l: WatchLine) => {
-    const line = `${time(l.at)} ${l.kind.padEnd(7)} ${tidy(l.text)}`;
-    io.out(`${line}\n`);
-    text.write([line]);
+    text.write([lineOf(l)]);
+    say([l]);
   };
   let nextSum = Number.POSITIVE_INFINITY;
   const begin = (at: number) => {
@@ -86,7 +96,7 @@ export async function runWatch(ctx: RunContext): Promise<ExitCode> {
   };
   /** Says what is new up to `now`; true when a condition ends the watch. */
   const round = (now: number): boolean => {
-    for (const l of watcher.tell(now)) print(l);
+    tell(watcher.tell(now), now);
     if (now >= nextSum) {
       const sum = watcher.sum(now);
       if (sum) print(sum);
@@ -104,6 +114,7 @@ export async function runWatch(ctx: RunContext): Promise<ExitCode> {
     watcher,
     begin,
     round,
+    tell,
     print,
     duration,
     before,
@@ -112,7 +123,8 @@ export async function runWatch(ctx: RunContext): Promise<ExitCode> {
   try {
     if (input.conn !== null) ended = await fromTenant(job);
     else ended = await fromFile(job);
-    for (const l of watcher.tell(ended.now, true)) print(l);
+    tell(watcher.tell(ended.now, true), ended.now);
+    say(limit.rest(ended.now));
     if (!watcher.met) watcher.check(ended.now);
     const sum = watcher.sum(ended.now);
     if (sum) print(sum);
@@ -197,6 +209,7 @@ interface Job {
   watcher: Watcher;
   begin(at: number): void;
   round(now: number): boolean;
+  tell(lines: readonly WatchLine[], now: number): void;
   print(l: WatchLine): void;
   duration?: number;
   before?: number;
@@ -336,7 +349,7 @@ async function fromTenant(job: Job): Promise<Ended> {
   const span = { sources, filter, from: started, to: io.now() };
   let late: Backfilled | undefined;
   if (o.backfill && !polled.failure) {
-    for (const l of watcher.tell(span.to.getTime(), true)) print(l);
+    job.tell(watcher.tell(span.to.getTime(), true), span.to.getTime());
     late = await backfill(
       io,
       target,
@@ -378,7 +391,7 @@ async function learn(job: Job): Promise<void> {
       sources: read,
       window: { from: new Date(to.getTime() - before), to },
       filter,
-      maxEvents: BASELINE_EVENTS,
+      spread: BASELINE_EVENTS,
       file: "baseline.jsonl",
     },
     (e) => watcher.baseline(e),
@@ -389,7 +402,7 @@ async function learn(job: Job): Promise<void> {
     io.err(
       `warning: the time before couldn't be read (${r.reason}), so NEW may name old patterns\n`,
     );
-  } else io.err(`known: ${known} (${r.events} events)\n`);
+  } else io.err(`known: ${known} (${r.events} events${r.sampled ? ", a sample" : ""})\n`);
 }
 
 // ---- a file ------------------------------------------------------------------------------------

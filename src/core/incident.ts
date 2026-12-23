@@ -1,9 +1,9 @@
 import { type ConfigChange, changeLine, isUnchanged, type Restart } from "./changes";
 import { fieldText, timeOf } from "./events";
 import type { LogEvent } from "./logapi";
-import { causeOf, type Pattern, templateOf } from "./patterns";
+import { byWeight, causeOf, type Pattern, templateOf } from "./patterns";
 import { durationText, goodGaps } from "./stats";
-import { MINUTE_MS } from "./time";
+import { MINUTE_MS, type Window } from "./time";
 
 /**
  * What plog incident says (ADR 0025): facts from the logs in the order they happened. It names
@@ -80,9 +80,27 @@ export function readLogins(
   return r;
 }
 
+/** How long before the last good login, and after the first failure, every error is read. */
+const BEFORE_MS = 5 * MINUTE_MS;
+const AFTER_MS = 10 * MINUTE_MS;
+/** Of so many outages the start is read whole; each costs requests. */
+const MAX_FOCUS = 3;
+
+/** Where the errors that go with an outage are: around its start (ADR 0033). */
+export function outageStarts(logins: Logins): Window[] {
+  return logins.outages.slice(0, MAX_FOCUS).map((o) => ({
+    from: new Date(o.from - BEFORE_MS),
+    to: new Date(o.firstFailure + AFTER_MS),
+  }));
+}
+
 export interface TimelineItem {
   at: number;
   text: string;
+  kind: "login" | "restart" | "up" | "change" | "error";
+  /** For an error: how often it came, and whether it carries an exception. */
+  count?: number;
+  cause?: boolean;
 }
 
 export interface Finding {
@@ -102,8 +120,34 @@ export interface Facts {
   patterns: readonly Pattern[];
   /** IDM's 5xx answers, by request, in the window and before it. */
   failures: { window: Map<string, number>; before: number };
-  /** Whose error messages were read only up to some time in the window. */
-  partly: ReadonlyArray<{ who: string; upTo: number }>;
+  /** What wasn't read whole. */
+  partly: readonly Partly[];
+}
+
+export interface Partly {
+  /** AM or IDM: their errors. Or the logins. */
+  who: "AM" | "IDM" | "logins";
+  /**
+   * `rest`: whole around the start of the outages, a sample of the rest. `all`: a sample of
+   * everything. `upTo`: everything until then, nothing after it.
+   */
+  how: "rest" | "all" | "upTo";
+  upTo?: number;
+}
+
+function partlyText(p: Partly): string {
+  const more = "--max-events reads more";
+  if (p.who === "logins") {
+    return `There were too many logins to read them all: only those up to ${clock(p.upTo ?? Number.NaN)} are counted here (${more}).`;
+  }
+  const many = `${p.who} logged too many errors to read them all`;
+  if (p.how === "rest") {
+    return `${many}: those around the start of the outage are complete, the others are a sample of the window (${more}).`;
+  }
+  if (p.how === "all") {
+    return `${many}: what is said about them comes from a sample of the window (${more}).`;
+  }
+  return `${many}: only those up to ${clock(p.upTo ?? Number.NaN)} are counted here (${more}).`;
 }
 
 /** How the finder names a command for some part of the incident; undefined with --in. */
@@ -146,16 +190,18 @@ export function findings(f: Facts, see: See): Finding[] {
         : `No config, ESV or restart change is recorded between ${clock(f.context)} and the first failure.`,
       see("changes", f.context, o.firstFailure),
     );
-    const near = f.patterns.filter(
-      (p) =>
-        p.baseline === 0 &&
-        Date.parse(p.first) >= o.from - 5 * MINUTE_MS &&
-        Date.parse(p.first) <= o.firstFailure + 10 * MINUTE_MS,
-    );
+    const near = f.patterns
+      .filter(
+        (p) =>
+          p.baseline === 0 &&
+          Date.parse(p.first) >= o.from - BEFORE_MS &&
+          Date.parse(p.first) <= o.firstFailure + AFTER_MS,
+      )
+      .sort(byWeight);
     if (near.length) {
       add(
         `${count(near.length, "error pattern")} first seen around then: ${near.slice(0, 3).map(patternText).join("; ")}.`,
-        see("patterns", o.from - 5 * MINUTE_MS, o.firstFailure + 10 * MINUTE_MS),
+        see("patterns", o.from - BEFORE_MS, o.firstFailure + AFTER_MS),
       );
     }
     if (o.recovered) {
@@ -195,15 +241,12 @@ export function findings(f: Facts, see: See): Finding[] {
     );
   }
   const fresh = f.patterns.filter((p) => p.baseline === 0);
-  for (const p of f.partly) {
-    add(
-      `${p.who} logged too many errors to read them all: only those up to ${clock(p.upTo)} are counted here (--max-events reads more).`,
-    );
-  }
+  for (const p of f.partly) add(partlyText(p));
   if (f.patterns.length) {
     const top = f.patterns[0] as Pattern;
+    const sampled = f.partly.some((p) => p.who !== "logins");
     add(
-      `${count(f.patterns.length, "error pattern")} in the window, ${fresh.length} not seen in the ${durationText(f.from - f.context)} before; the most frequent, ${top.count}×: ${patternText(top)}.`,
+      `${count(f.patterns.length, "error pattern")} in the window, ${fresh.length} not seen in the ${durationText(f.from - f.context)} before; the most frequent, ${top.count}×${sampled ? " in what was read" : ""}: ${patternText(top)}.`,
       see("errors", f.from, f.to),
     );
   } else add("No error messages from AM or IDM in the window.");
@@ -222,33 +265,92 @@ export function timelineOf(f: Facts): TimelineItem[] {
   const items: TimelineItem[] = [];
   for (const c of f.changes) {
     if (isUnchanged(c) || c.type === "restart") continue;
-    items.push({ at: Date.parse(c.at), text: `change: ${changeLine(c)}` });
+    items.push({ at: Date.parse(c.at), kind: "change", text: `change: ${changeLine(c)}` });
   }
   for (const r of f.restarts) {
     const asked = r.asked === undefined ? undefined : Date.parse(r.asked);
-    if (asked !== undefined) items.push({ at: asked, text: `restart asked for by ${r.by}` });
+    if (asked !== undefined) {
+      items.push({ at: asked, kind: "restart", text: `restart asked for by ${r.by}` });
+    }
     for (const [name, list] of [
       ["IDM", r.idm_ready],
       ["AM", r.am_started],
     ] as const) {
-      for (const x of list) {
+      const times = list.map((x) => {
         const m = /^\+(\d+)m$/.exec(x);
-        const at = m && asked !== undefined ? asked + Number(m[1]) * MINUTE_MS : Date.parse(x);
-        items.push({ at, text: `an ${name} instance is up` });
+        return m && asked !== undefined ? asked + Number(m[1]) * MINUTE_MS : Date.parse(x);
+      });
+      for (const run of runs(times)) {
+        const [at] = run as [number];
+        const text =
+          run.length === 1
+            ? `an ${name} instance is up`
+            : `${run.length} ${name} instances are up, the last one at ${clock(run.at(-1) as number)}`;
+        items.push({ at, kind: "up", text });
       }
     }
   }
   for (const o of f.logins.outages) {
-    if (o.known) items.push({ at: o.from, text: "last successful login" });
-    items.push({ at: o.firstFailure, text: "first failed login after it" });
-    if (o.recovered) items.push({ at: o.to, text: "logins work again" });
+    const login = (at: number, text: string) => items.push({ at, kind: "login", text });
+    if (o.known) login(o.from, "last successful login");
+    login(o.firstFailure, "first failed login after it");
+    if (o.recovered) login(o.to, "logins work again");
   }
   for (const p of f.patterns) {
     if (p.baseline === 0) {
-      items.push({ at: Date.parse(p.first), text: `new error, ${p.count}×: ${patternText(p)}` });
+      items.push({
+        at: Date.parse(p.first),
+        kind: "error",
+        text: `new error, ${p.count}×: ${patternText(p)}`,
+        count: p.count,
+        cause: p.causes.size > 0,
+      });
     }
   }
   return items.filter((i) => !Number.isNaN(i.at)).sort((a, b) => a.at - b.at);
+}
+
+/** Instances come up one after another over a quarter of an hour: one thing that happens. */
+const RUN_MS = 15 * MINUTE_MS;
+
+function runs(times: readonly number[]): number[][] {
+  const out: number[][] = [];
+  for (const t of [...times].sort((a, b) => a - b)) {
+    const run = out.at(-1);
+    if (run && t - (run.at(-1) as number) <= RUN_MS) run.push(t);
+    else out.push([t]);
+  }
+  return out;
+}
+
+const WEIGHT = { login: 0, restart: 1, up: 2, change: 3, error: 4 } as const;
+
+/**
+ * The `top` items that matter most, in time order, and what is left out (ADR 0033): logins,
+ * restarts and changes, then new errors. A third of the lines is kept for errors, so a day of
+ * editing journeys can't push out all of them.
+ */
+export function mostImportant(
+  items: readonly TimelineItem[],
+  top: number,
+): { items: TimelineItem[]; leftOut: { errors: number; others: number } } {
+  const errors = items.filter((i) => i.kind === "error");
+  const others = items.filter((i) => i.kind !== "error");
+  const room = top - Math.min(errors.length, Math.floor(top / 3));
+  // Changes nearest to the start of the outage; without one the latest.
+  const start = items.find((i) => i.kind === "login" && i.text.startsWith("first failed"))?.at;
+  const far = (i: TimelineItem) => (start === undefined ? -i.at : Math.abs(i.at - start));
+  const facts = [...others]
+    .sort((a, b) => WEIGHT[a.kind] - WEIGHT[b.kind] || far(a) - far(b))
+    .slice(0, room);
+  const thrown = (i: TimelineItem) => Number(i.cause === true);
+  const said = [...errors]
+    .sort((a, b) => thrown(b) - thrown(a) || (b.count ?? 0) - (a.count ?? 0))
+    .slice(0, top - facts.length);
+  return {
+    items: [...facts, ...said].sort((a, b) => a.at - b.at),
+    leftOut: { errors: errors.length - said.length, others: others.length - facts.length },
+  };
 }
 
 export function patternText(p: Pattern): string {

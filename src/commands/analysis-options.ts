@@ -54,6 +54,13 @@ export const analysisFilters: readonly OptionSpec[] = [
   levelOption,
 ];
 
+export const maskOption: OptionSpec = {
+  flags: "--mask",
+  description:
+    "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.",
+  type: "boolean",
+};
+
 export const runOptions: readonly OptionSpec[] = [
   {
     flags: "--max-events <n>",
@@ -61,12 +68,7 @@ export const runOptions: readonly OptionSpec[] = [
     type: "integer",
     default: "no cap",
   },
-  {
-    flags: "--no-mask",
-    description:
-      "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.",
-    type: "boolean",
-  },
+  maskOption,
   {
     flags: "--strict",
     description: "Exit 5 instead of 0 when the result is truncated.",
@@ -89,6 +91,11 @@ export const commonFields = [
   { name: "window", description: "{from, to}, UTC; null for a whole file" },
   { name: "filters", description: "{query, txid, level}: query is the whole filter used" },
   { name: "events", description: "events read" },
+  {
+    name: "repeats_skipped",
+    description:
+      "events the tenant sent twice, at the start of a page, counted once (not with --in)",
+  },
   { name: "requests, rate_limit_waits", description: "what it cost (not with --in)" },
   { name: "truncated, reason", description: "true, and why, if the run stopped early" },
   { name: "covered", description: "{first, last}: timestamps of the first and last event read" },

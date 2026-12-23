@@ -21,7 +21,7 @@ What no general tool knows, and why this belongs in plog: journey success or fai
 
 Rules for every command (same as v1, [ADR 0009](adr/0009-output-contract.md)):
 1. All raw events go to a file.
-2. stdout is a short JSON summary: counts, time span covered, `truncated`, anomalies, masked samples.
+2. stdout is a short JSON summary: counts, time span covered, `truncated`, anomalies, samples.
 3. `next`: the commands an investigator would usually run next, with the window filled in.
 
 Every analysis command also takes `--in <file>`, to analyze a saved file without calling the API ("fetch once, analyze many"; the 60 requests a minute are shared).

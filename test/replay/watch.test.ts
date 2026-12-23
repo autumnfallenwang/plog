@@ -341,6 +341,53 @@ describe("--backfill", () => {
   });
 });
 
+describe("plog watch in a storm of new errors", () => {
+  /** 12 new patterns at once, the last with an exception; one more a minute later. */
+  const words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima".split(
+    " ",
+  );
+  const storm = words.map((w, i) =>
+    i === 11
+      ? amMessage(later(2), `${w} ${w} ${w}`, {
+          level: "ERROR",
+          exception: "java.io.IOException: disk full",
+        })
+      : error(later(2), `${w} ${w} ${w}`),
+  );
+
+  it("prints 5 a minute, those with an exception first, then a count; watch.txt has all", async () => {
+    const quiet: FakeEvent[][] = Array.from({ length: 13 }, () => []);
+    const tail = [storm, ...quiet, [error(later(66), "mike mike mike")]];
+    const argv = ["watch", "dev", "--duration", "90s", "-o", "w", "--no-baseline"];
+    const r = await h.plog(argv, { tenant: fakeTenant({ tail }), io: clock() });
+    expect(r.code, r.err).toBe(0);
+    const fresh = r.out.split("\n").filter((l) => l.includes(" NEW "));
+    expect(fresh).toHaveLength(7);
+    expect(fresh.slice(0, 5).join("\n")).toContain("disk full");
+    expect(fresh.slice(0, 5).join("\n")).toContain("alpha");
+    expect(fresh[5]).toMatch(/NEW {5}7 more new patterns since 18:00:0\dZ, in w\/watch\.txt$/);
+    expect(fresh[6]).toContain("mike");
+    const all = read("w/watch.txt")
+      .split("\n")
+      .filter((l) => l.includes(" NEW "));
+    expect(all).toHaveLength(13);
+    expect(all.join("\n")).not.toContain("more new patterns");
+    expect(summary(r.err).counts.new_patterns).toBe(13);
+  });
+
+  it("counts what it held back also when it ends within the minute, and --until sees all", async () => {
+    const argv = ["watch", "dev", "--duration", "20s", "-o", "w", "--no-baseline"];
+    const r = await h.plog(argv, { tenant: fakeTenant({ tail: [storm] }), io: clock() });
+    expect(r.out).toContain("7 more new patterns");
+    const until = await h.plog([...argv, "--until", "new>10"], {
+      tenant: fakeTenant({ tail: [storm] }),
+      io: clock(),
+    });
+    expect(until.code, until.err).toBe(0);
+    expect(until.out).toMatch(/UNTIL {3}met: new>10/);
+  });
+});
+
 describe("plog mark", () => {
   it("names a moment that --from and --to take, the latest of a name", async () => {
     const at = (t: string) => ({ io: { now: () => new Date(t) } });
@@ -360,6 +407,21 @@ describe("plog mark", () => {
       expect(r.json.events).toBe(1);
       expect(Date.parse(r.json.window.from)).toBe(Date.parse(ago(30)));
     }
+  });
+
+  it('mark:step-3 finds "step 3", unless two labels look alike', async () => {
+    await h.plog(["mark", "step 3"], { io: { now: () => new Date(ago(30)) } });
+    const argv = ["search", "dev", "-c", "am-core", "--from", "mark:step-3", "--to", ago(5)];
+    const r = await h.plog(argv, { tenant: fakeTenant({ events: [] }) });
+    expect(r.code, r.err).toBe(0);
+    expect(Date.parse(r.json.window.from)).toBe(Date.parse(ago(30)));
+    // An exact label wins; of two that only look alike plog picks none.
+    await h.plog(["mark", "step-3"], { io: { now: () => new Date(ago(20)) } });
+    const exact = await h.plog(argv, { tenant: fakeTenant({ events: [] }) });
+    expect(Date.parse(exact.json.window.from)).toBe(Date.parse(ago(20)));
+    const other = argv.map((a) => (a === "mark:step-3" ? "mark:step - 3" : a));
+    const vague = await h.plog(other, { tenant: fakeTenant({ events: [] }) });
+    expect([vague.code, vague.err]).toEqual([2, expect.stringContaining("there is no mark")]);
   });
 
   it("an unknown mark is a usage error that lists the marks", async () => {
@@ -426,7 +488,12 @@ describe("plog incident", () => {
       "## IDM 5xx",
     ])
       expect(report).toContain(part);
-    expect(report + r.out).not.toContain("sam@example.com");
+    // A person in a pattern stands for the part that differs.
+    expect(report).toContain("NullPointerException for <email>");
+    const hidden = await h.plog(["incident", "dev", "--since", "2h", "-o", "i2", "--mask"], {
+      tenant: fakeTenant({ events: outage() }),
+    });
+    expect(read("i2/report.md") + hidden.out).not.toContain("sam@example.com");
     expect(read("i/am-errors.jsonl")).toContain("sam@example.com");
     // Every command it suggests can be run as it is.
     for (const f of r.json.findings.filter((x: { see?: string }) => x.see)) {
@@ -436,17 +503,84 @@ describe("plog incident", () => {
     }
   });
 
-  it("says up to when the errors were read when there are too many", async () => {
+  it("says that its errors are a sample when there are too many", async () => {
     const many = Array.from({ length: 30 }, (_, i) => error(ago(100 - i), "noise"));
     const argv = ["incident", "dev", "--since", "2h", "--max-events", "10"];
     const r = await h.plog(argv, { tenant: fakeTenant({ events: many }) });
     expect(r.json).toMatchObject({ truncated: true, reason: expect.stringMatching(/^am-errors/) });
-    expect(JSON.stringify(r.json.findings)).toMatch(
-      /AM logged too many errors .* only those up to/,
-    );
+    expect(JSON.stringify(r.json.findings)).toMatch(/AM logged too many errors .* a sample/);
     expect(
       (await h.plog([...argv, "--strict"], { tenant: fakeTenant({ events: many }) })).code,
     ).toBe(5);
+  });
+
+  describe("on a tenant with too many errors to read (ADR 0033)", () => {
+    /** 26,000 errors in the 2 hours, logins that stop 25 minutes ago, and why. */
+    const storm = () => {
+      const events: FakeEvent[] = series(26_000, (t) => error(t, "Mapping is not ready"), 5, 0.27);
+      for (let m = 235; m > 0; m -= 1) {
+        events.push(treeLogin(ago(m), m <= 25 ? "FAILED" : "SUCCESSFUL"));
+      }
+      events.push(
+        amMessage(ago(24, 30), "Cannot reach the user store", {
+          level: "ERROR",
+          exception: "java.net.ConnectException: Connection refused",
+        }),
+        idmConfig(ago(40), "endpoint/hello", { a: 1 }, { a: 2 }),
+      );
+      return events;
+    };
+
+    it("finds the outage first and reads the errors around its start whole", async () => {
+      const tenant = fakeTenant({ events: storm() });
+      const r = await h.plog(["incident", "dev", "--since", "2h", "-o", "b"], { tenant });
+      expect(r.code, r.err).toBe(0);
+      const said = r.json.findings.map((f: { finding: string }) => f.finding).join("\n");
+      expect(said).toMatch(/1 error pattern first seen around then: .*Cannot reach the user store/);
+      expect(said).toMatch(/AM logged .*: those around the start of the outage are complete/);
+      expect(r.json).toMatchObject({
+        truncated: true,
+        reason:
+          "am-errors.jsonl: too many errors: a sample, but for those around the start of the outage",
+      });
+      expect(r.json.timeline.join("\n")).toContain("Cannot reach the user store");
+
+      const times = read("b/am-errors.jsonl")
+        .trim()
+        .split("\n")
+        .map((l) => Date.parse(JSON.parse(l).timestamp));
+      expect(times).toEqual([...times].sort((x, y) => x - y));
+      // The last good login was 26 minutes ago, the first failure 25: 31 to 15 minutes ago.
+      const inSpan = (list: number[]) =>
+        list.filter((t) => t >= Date.parse(ago(31)) && t < Date.parse(ago(15))).length;
+      const all = storm()
+        .filter((e) => e.source === "am-core")
+        .map((e) => Date.parse(e.timestamp));
+      expect(inSpan(times)).toBe(inSpan(all));
+      expect(times.length).toBeLessThan(all.length);
+      // And the sample reaches both ends of the window.
+      expect(times[0]).toBeLessThan(Date.parse(ago(115)));
+      expect(times.at(-1)).toBeGreaterThan(Date.parse(ago(8)));
+    });
+
+    it("reads a saved file whole", async () => {
+      writeFileSync(join(h.home, "storm.jsonl"), jsonl(storm()));
+      const argv = [
+        "incident",
+        "--in",
+        "storm.jsonl",
+        "--from",
+        ago(120),
+        "--to",
+        ago(0),
+        "-o",
+        "f",
+      ];
+      const r = await h.plog(argv);
+      expect(r.code, r.err).toBe(0);
+      expect(r.json.truncated).toBe(false);
+      expect(JSON.stringify(r.json.findings)).toContain("Cannot reach the user store");
+    });
   });
 
   it("a run's folder is read without what was only for comparison", async () => {

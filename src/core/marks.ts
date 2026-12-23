@@ -68,9 +68,13 @@ export function timeOfMark(io: Io, text: string | undefined, option: string): st
   if (!text?.startsWith(PREFIX)) return text;
   const label = text.slice(PREFIX.length);
   const marks = readMarks(io);
-  const found = marks.findLast((m) => m.label === label);
-  if (found) return found.at;
   const labels = [...new Set(marks.map((m) => m.label))];
+  // A label with spaces needs quotes, so "step 3" is found as mark:step-3 too, if it's the only one.
+  const plain = (s: string) => s.trim().replace(/[\s-]+/g, "-");
+  const alike = labels.filter((l) => plain(l) === plain(label));
+  const name = labels.includes(label) ? label : alike.length === 1 ? alike[0] : undefined;
+  const found = marks.findLast((m) => m.label === name);
+  if (found) return found.at;
   const guess = closest(label, labels);
   throw new UsageError({
     message: `${option} ${text}: there is no mark ${JSON.stringify(label)}${guess ? ` (did you mean ${guess}?)` : ""}.`,

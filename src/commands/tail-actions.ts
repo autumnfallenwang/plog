@@ -1,5 +1,6 @@
 import { describeHome, findProfile, openHome, readProfiles } from "../core/config";
 import { needLogKey, platformOf } from "../core/credentials";
+import { timeOf } from "../core/events";
 import { ApiError, ExitCode, UsageError } from "../core/exit";
 import { checkQuery, combine, type Level, levelFilter } from "../core/filters";
 import type { RequestStats } from "../core/http";
@@ -45,11 +46,11 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
       ? undefined
       : parseDuration(o.duration, "--duration", `${base} --duration <dur>`);
   if (o.query !== undefined) checkQuery(o.query, (fixed) => `${base} -q ${word(fixed)}`);
-  if (o.mask === false && !o.echo) {
+  if (o.mask && !o.echo) {
     throw new UsageError({
-      message: "--no-mask only changes what --echo prints.",
-      why: "The file always keeps events as returned; without --echo nothing else is printed.",
-      tries: [`${base} --echo --no-mask`],
+      message: "--mask only changes what --echo prints.",
+      why: "The file always keeps events as the tenant sent them; without --echo no event is printed.",
+      tries: [`${base} --echo --mask`],
     });
   }
   const level: Level = o.level ?? "all";
@@ -82,6 +83,8 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
   const perSource: Record<string, number> = {};
   let total = 0;
   let noiseEvents = 0;
+  /** What the first answer has from before the start: some of it, not all (live). */
+  const early = { events: 0, from: Number.POSITIVE_INFINITY };
   let lastProgress = started.getTime();
   const others = running(home, io).filter((t) => t.conn === conn);
   const live = announce(home, io, {
@@ -111,9 +114,14 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
             }
             lines.push(line);
             total++;
+            const at = timeOf(event);
+            if (at < started.getTime()) {
+              early.events++;
+              early.from = Math.min(early.from, at);
+            }
             const s = typeof event.source === "string" ? event.source : "(none)";
             perSource[s] = (perSource[s] ?? 0) + 1;
-            if (o.echo) io.out(`${o.mask === false ? line : maskEvent(event)}\n`);
+            if (o.echo) io.out(`${o.mask ? maskEvent(event) : line}\n`);
           }
           file.write(lines);
           noiseFile?.write(noiseLines);
@@ -156,6 +164,9 @@ export async function runTail(ctx: RunContext): Promise<ExitCode> {
     filters: { query: filter ?? null, level, split_noise: o.splitNoise === true },
     events: perSource,
     total,
+    before_start: early.events
+      ? { events: early.events, from: new Date(early.from).toISOString(), complete: false }
+      : null,
     duplicates: so.duplicates,
     noise: noiseFile ? { events: noiseEvents, file: noiseFile.shown } : null,
     errors: so.errors,

@@ -1,6 +1,6 @@
 # 0024: `trace` follows the root of a transaction id; `changes` reads every source of change and groups by save
 
-- **Status:** accepted
+- **Status:** accepted; output is plain, and masked only with `--mask`, since [ADR 0032](0032-plain-output-mask-is-an-option.md)
 - **Date:** 2026-12-22
 
 ## Context

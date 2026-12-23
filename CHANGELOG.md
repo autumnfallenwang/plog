@@ -33,4 +33,41 @@ The first release: PAIC logs for coding agents and log engines, read-only.
 
 **Safety**
 
-- plog never changes a tenant. Output files and profiles are readable by their owner only, `plog-out/` ignores itself in git, and what plog prints from events is masked.
+- plog never changes a tenant. Output files and profiles are readable by their owner only, and `plog-out/` ignores itself in git. `--mask` hides tokens, passwords, cookies and emails in what is printed.
+
+### Changed since 0.1.0-rc.2
+
+From tests on real tenants. The first two can change what a script or a test expects.
+
+**Output is plain, `--mask` hides**
+
+- `stats`, `patterns`, `trace`, `changes`, `incident`, `watch` and `tail --echo` print values as the tenant logged them, on stdout and in their reports. Until now emails, tokens and secret-looking values were replaced.
+- New option `--mask` on these commands: `<jwt>`, `<masked>` and `<email>` instead of JWTs, bearer and basic credentials, values of secret-looking fields (also in JSON or `password=…` inside a message), cookies (every value of `name=value; name=value`, and pairs after the word cookie) and email addresses. `tail --mask` needs `--echo`. Very long texts no longer take minutes to mask.
+- `--no-mask` is gone: exit 2, with the command that works.
+- `changes` shows the values of fields such as `clientSecret` or `idToken` in a diff; with `--mask`, `<masked>`. An encrypted value is `<encrypted>` either way.
+- The same as before: events files and `feed` are never masked, `patterns` writes `<id>`, `<email>`, `<jwt>` and the like where messages differ, and plog never prints its own keys.
+
+**An option given twice is refused**
+
+- Exit 2 for any option with a value, such as `-c am-core -c idm-core`, which silently searched only the last. The error has the corrected command: lists are joined (`-c am-core,idm-core`), filters combined (`-q '(a) and (b)'`), of anything else both variants are shown.
+
+**Right results**
+
+- The event a tenant repeats at the start of each page is written and counted once. New summary field `repeats_skipped` in `search`, `stats`, `patterns`, `trace`, `changes` and `incident` (not with `--in`). `events` is lower by that number than in rc.2.
+- `incident` reads the logins first, then all errors from 5 minutes before the last good login to 10 minutes after the first failure, and the rest as a sample spread over the window when there are too many (20,000 for each kind, or `--max-events`). Before, it read the oldest 20,000 and could stop before the outage. When something is a sample, `truncated` is true, `reason` says so and a finding names it; `baseline_sampled` warns when the time before the window is one. A file (`--in`) is read whole, without a limit unless you give one.
+- `incident`'s `timeline` has 30 lines by default (was 20), chosen by weight and printed in time order: logins, restarts, changes, then new errors, those with an exception and the frequent ones first. Instances that start within 15 minutes of each other are one line. The last line says what is left out.
+- `trace`: `problems` lists messages with an exception first, then the most frequent; `more_problems` says how many there are beyond the 5.
+- `watch` prints at most 5 NEW lines a minute on stdout, those with an exception first, then a NEW line that counts the others. `watch.txt` has every line; counts and `--until "new>0"` are as before. When the time before the start is too busy to read whole, it reads a sample of all of it, no longer its oldest part.
+- `tail`: new summary field `before_start` (`{events, from, complete: false}`, or null): events from before the start, of which the tenant's first answer has only some.
+
+**Input**
+
+- Suggested commands run as printed: a window without zones is corrected at both ends at once, never ends before it starts, and never in the future. `--to <date>` suggests the end of that day.
+- pctl's `--days` next to `--from` and `--to` is left out of the suggestion instead of adding a second window.
+- `mark:step-3` finds a mark named "step 3" too, when it is the only match.
+
+**Help and installation**
+
+- Corrected: exit codes 1 (`watch --until` out of time) and 5 (every command with `--strict`), the files in plog's folder, what a log key is for, `tail`'s pauses. One wording for how late events arrive: usually within a minute, sometimes only after 3.
+- New in the help: when a wrong password counts as a failed login (when the journey ends there), and that `feed` sends unmasked events, with what Elasticsearch and Grafana Alloy offer to mask them.
+- The install scripts recognise a plog installed with npm and no longer call it another program. The release page starts with the install commands. The README says what to do when the shell still starts an older `plog` (`rehash`).

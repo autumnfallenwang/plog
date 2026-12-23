@@ -3,8 +3,8 @@ import { timeOf } from "../core/events";
 import { type ExitCode, UsageError } from "../core/exit";
 import { printCompact } from "../core/io";
 import type { LogEvent } from "../core/logapi";
-import { maskText } from "../core/mask";
-import { causeOf, Miner, RecordReader, templateOf } from "../core/patterns";
+import { printer } from "../core/mask";
+import { byWeight, causeOf, Miner, RecordReader, templateOf } from "../core/patterns";
 import { MINUTE_MS } from "../core/time";
 import { lineText, timeline, traceFacts, traceLine, transactionRoot } from "../core/trace";
 import type { RunContext } from "../help/spec";
@@ -44,6 +44,8 @@ export const TRACE_SOURCES = [
   "idm-sync",
 ];
 const TEXT = "idm-core";
+/** Problems on stdout; how many more there are is said. */
+const PROBLEMS = 5;
 const EXAMPLE = {
   tenant: "plog trace dev <txid> --since 2h",
   saved: "plog trace --in events.jsonl <txid>",
@@ -96,16 +98,18 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
   ].filter((q) => q.sources.length > 0);
   const { events, result, files } = await readTogether(input, queries);
 
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const lines = events.map(traceLine).map((l) => ({ ...l, text: tidy(l.text) }));
   const t = timeline(lines, top);
   const facts = traceFacts(events);
   const miner = new Miner();
   const reader = new RecordReader();
   for (const r of [...events.flatMap((e) => reader.push(e)), ...reader.flush()]) miner.add(r);
+  // The one message with an exception says more than the script warning logged nine times.
   const bad = miner
     .ranked()
-    .filter((p) => /^(ERROR|SEVERE|FATAL|WARN|WARNING)$/.test(p.level ?? ""));
+    .filter((p) => /^(ERROR|SEVERE|FATAL|WARN|WARNING)$/.test(p.level ?? ""))
+    .sort(byWeight);
   const file = join(input.dir, "timeline.txt");
   writeTextFile(io, file, lines.map((l) => `${lineText(l, 2000)}\n`).join(""));
 
@@ -129,7 +133,7 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
       ...j,
       ...(j.reason ? { reason: tidy(j.reason) } : {}),
     })),
-    problems: bad.slice(0, 5).map((p) => {
+    problems: bad.slice(0, PROBLEMS).map((p) => {
       const cause = causeOf(p);
       return {
         count: p.count,
@@ -139,6 +143,7 @@ export async function runTrace(ctx: RunContext): Promise<ExitCode> {
         ...(cause ? { cause: tidy(cause).slice(0, 300) } : {}),
       };
     }),
+    ...(bad.length > PROBLEMS ? { more_problems: bad.length - PROBLEMS } : {}),
     timeline: t.lines,
     ...(t.leftOut > 0 ? { left_out: `${t.leftOut} more lines like these in timeline.txt` } : {}),
     next: nextSteps(),

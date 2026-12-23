@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { attribute, type ConfigChange, readChanges, restarts } from "../../src/core/changes";
-import { type Facts, findings, readLogins, timelineOf } from "../../src/core/incident";
+import {
+  type Facts,
+  findings,
+  mostImportant,
+  readLogins,
+  type TimelineItem,
+  timelineOf,
+} from "../../src/core/incident";
 import { compileFilter } from "../../src/core/localfilter";
 import type { LogEvent } from "../../src/core/logapi";
 import { Miner, RecordReader } from "../../src/core/patterns";
@@ -260,6 +267,60 @@ describe("incident", () => {
       "an IDM instance is up",
       "logins work again",
     ]);
+  });
+
+  it("tells instances that start one after another in one line", () => {
+    const f = build([
+      startup(ago(60)),
+      ...[55, 52, 41, 20].map((m) => idmReady(ago(m))),
+      amBoot(ago(50)),
+    ]);
+    const ups = timelineOf(f).filter((i) => i.kind === "up");
+    expect(ups.map((i) => i.text)).toEqual([
+      expect.stringMatching(/^3 IDM instances are up, the last one at /),
+      "an AM instance is up",
+      "an IDM instance is up",
+    ]);
+  });
+
+  it("fills the timeline by weight: logins, restarts, changes, then exceptions and frequent errors", () => {
+    const item = (
+      m: number,
+      kind: TimelineItem["kind"],
+      text: string,
+      more = {},
+    ): TimelineItem => ({
+      at: at(m),
+      kind,
+      text,
+      ...more,
+    });
+    const items = [
+      item(100, "login", "last successful login"),
+      item(90, "login", "first failed login after it"),
+      item(95, "restart", "restart asked for by x"),
+      ...Array.from({ length: 20 }, (_, i) => item(200 - i * 5, "change", `change ${i}`)),
+      ...Array.from({ length: 50 }, (_, i) => item(80 - i, "error", `rare ${i}`, { count: 1 })),
+      item(10, "error", "frequent", { count: 99 }),
+      item(20, "error", "thrown", { count: 1, cause: true }),
+    ];
+    const few = mostImportant(items, 12);
+    const texts = few.items.map((i) => i.text);
+    expect(texts).toHaveLength(12);
+    expect(few.items.map((i) => i.at)).toEqual(few.items.map((i) => i.at).sort((a, b) => a - b));
+    for (const t of ["last successful login", "restart asked for by x", "thrown", "frequent"]) {
+      expect(texts).toContain(t);
+    }
+    // Of the changes the 5 nearest to the first failure, which was 90 minutes ago (105 to 125).
+    expect(texts.filter((x) => x.startsWith("change"))).toEqual([
+      "change 15",
+      "change 16",
+      "change 17",
+      "change 18",
+      "change 19",
+    ]);
+    expect(few.leftOut).toEqual({ errors: 48, others: 15 });
+    expect(mostImportant(items, 200).leftOut).toEqual({ errors: 0, others: 0 });
   });
 
   it("says so when nothing stands out, and when an outage has no known start or end", () => {

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ExitCode, UsageError } from "../core/exit";
 import { printCompact } from "../core/io";
-import { maskText } from "../core/mask";
+import { printer } from "../core/mask";
 import {
   causeOf,
   loggerMatcher,
@@ -102,7 +102,7 @@ export async function runPatterns(ctx: RunContext): Promise<ExitCode> {
 
   const ranked = miner.ranked();
   const fresh = baseline ? ranked.filter((p) => p.baseline === 0) : [];
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const describe = (p: Pattern) => {
     const cause = causeOf(p);
     return {

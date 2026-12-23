@@ -8,14 +8,15 @@ error, not a choice plog makes for you.
   --from 2026-12-16T06:05:00-05:00 --to 2026-12-16T07:00:00-05:00  an offset, converted to UTC
 
 A time needs a zone: a date alone, or a time without Z or an offset, is refused with the same time
-written in UTC. A moment named with plog mark works too: --from mark:step-3. --to may be at most a
-minute ahead of this machine's clock. The summary shows the window in UTC; -v also shows it in
-local time.
+written in UTC. A moment named with plog mark works too: --from mark:step-3 (for the label
+"step 3" as well). --to may be at most a minute ahead of this machine's clock. The summary shows
+the window in UTC; -v also shows it in local time.
 
   - Windows over 24 hours are split into 24-hour requests, oldest first.
   - The tenant keeps logs 30 days; older parts are skipped and reported (the retention warning).
-  - Events reach the API 1 to 3 minutes late, so a window ending now may be incomplete: every
-    --since search carries a recent_window warning. That is expected.
+  - Events reach the API late: usually within a minute, sometimes only after 3. So a window
+    ending now may be incomplete: every --since search carries a recent_window warning. That is
+    expected.
   - Results come oldest first: if a search stops early, the newest events are the ones missing.
 
 EXAMPLES

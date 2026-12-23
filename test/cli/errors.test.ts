@@ -106,6 +106,66 @@ describe("exit codes and errors that teach (ADR 0009, 0014, 0019)", () => {
     });
   });
 
+  describe("an option given twice (commander would keep the last one without a word)", () => {
+    const line = async (...argv: string[]) => {
+      const r = await run(argv);
+      expect(r.code).toBe(2);
+      return r.err;
+    };
+
+    it("joins lists and filters in the corrected command", async () => {
+      const lists = await line("search", "dev", "-c", "am-core", "--since", "1h", "-c", "idm-core");
+      expect(lists).toMatch(/^error: --source is given twice\.\n/);
+      expect(lists).toContain("try:  plog search dev -c am-core,idm-core --since 1h\n");
+      const forms = await line(
+        "stats",
+        "dev",
+        "-cam-core",
+        "--source=idm-core,am-core",
+        "--since",
+        "1h",
+      );
+      expect(forms).toContain("try:  plog stats dev -c am-core,idm-core --since 1h\n");
+      const filters = await line("search", "dev", "-c", "a", "-q", "/a pr", "--query", "/b pr");
+      expect(filters).toContain("-q '(/a pr) and (/b pr)'\n");
+    });
+
+    it("shows a command for each value of any other option, and no secret", async () => {
+      const since = await line("search", "dev", "-c", "a", "--since", "1h", "--since", "2h");
+      expect(since).toContain("plog search dev -c a --since 1h\n");
+      expect(since).toContain("plog search dev -c a --since 2h\n");
+      const secret = await line(
+        ...["conn", "add", "dev", "--log-api-secret", "TYPED-1", "--log-api-secret", "TYPED-2"],
+      );
+      expect(secret).not.toContain("TYPED");
+      expect(await line("search", "dev", "--home", "a", "--home", "b")).toContain("--home");
+    });
+
+    it("a switch given twice is the same switch", async () => {
+      const r = await run(["search", "dev", "--strict", "--strict"]);
+      expect(r.err).not.toContain("given twice");
+    });
+  });
+
+  describe("pctl's --days next to a window", () => {
+    const tried = async (...argv: string[]) =>
+      (await run(["search", "dev", "-c", "am-core", ...argv])).err.match(/try: {2}(.*)/)?.[1];
+    const [from, to] = ["2026-12-20T00:00:00Z", "2026-12-21T00:00:00Z"];
+
+    it("never suggests two windows", async () => {
+      const base = "plog search dev -c am-core";
+      expect(await tried("--days", "7")).toBe(`${base} --since 7d`);
+      expect(await tried("--days", "7", "--from", from, "--to", to)).toBe(
+        `${base} --from ${from} --to ${to}`,
+      );
+      expect(await tried("--from", from, "--days", "7")).toBe(`${base} --since 7d`);
+      expect(await tried("--days", "7", "--since", "2h")).toBe(`${base} --since 2h`);
+      expect(await tried("--component", "idm-core", "--since", "2h")).toBe(
+        "plog search dev -c am-core,idm-core --since 2h",
+      );
+    });
+  });
+
   it("a value outside the choices is a usage error", async () => {
     const r = await run(["search", "dev", "-c", "am-core", "--since", "1h", "--level", "fatal"]);
     expect(r.code).toBe(2);

@@ -74,7 +74,7 @@ export const patterns: CommandSpec = {
   output: {
     stdout: "one JSON summary: the top patterns, the new ones, next (a screen at most)",
     files:
-      "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern, masked like stdout",
+      "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern",
     fields: [
       ...commonFields,
       { name: "messages", description: "messages counted; idm-core writes one as several events" },
@@ -100,7 +100,7 @@ export const patterns: CommandSpec = {
   exitCodes: analysisExitCodes,
   notes: [
     "With the baseline_sampled warning, a rare pattern marked new may have been there before, and the baseline counts are those of the sample.",
-    "In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
+    "In a template, <n>, <id>, <host>, <time> and the like stand for values that differ from message to message, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
     'cause is the root of the exception (the last "Caused by:"), the commonest one if they differ.',
     "Audit and access events have no message, so plog describes them: the journey and result, or the request and status.",
     "idm-core with --level: the tenant then leaves out the header line that names the logger, so those patterns have none.",

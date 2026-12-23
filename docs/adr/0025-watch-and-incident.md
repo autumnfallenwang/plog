@@ -1,6 +1,6 @@
 # 0025: `watch` prints a line when something happens and ends on a condition; `incident` puts facts in order and names no cause
 
-- **Status:** accepted
+- **Status:** accepted; how `incident` reads errors and fills its timeline changed in [ADR 0033](0033-repeated-page-edges-and-reading-around-an-outage.md)
 - **Date:** 2026-12-22
 
 ## Context

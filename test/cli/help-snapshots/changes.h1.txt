@@ -39,8 +39,9 @@ OPTIONS
   -o, --out <dir>       Folder for events.jsonl, idm-ready.jsonl and changes.json. [default:
                         ./plog-out/<conn>-changes-<UTC time>/]
       --max-events <n>  Stop after n events; the summary then says "truncated". [default: no cap]
-      --no-mask         Print values as they are. By default emails, tokens and credentials are
-                        masked in what is printed; files always hold the original events.
+      --mask            Hide tokens, passwords, cookies and emails in what is printed and in the
+                        reports. By default values are shown as the tenant sent them; the events
+                        files always are.
       --strict          Exit 5 instead of 0 when the result is truncated.
 
 EXAMPLES
@@ -54,7 +55,7 @@ EXAMPLES
 OUTPUT
   stdout:  one JSON summary: counts by kind and person, the latest changes, restarts
   files:   <out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in);
-           <out>/changes.json, every change with its whole diff, masked like stdout
+           <out>/changes.json, every change with its whole diff
 
 EXIT CODES
   0  done (also when 0 events or truncated)
@@ -76,8 +77,9 @@ NOTES
   - On staging and production, config arrives by promotion or a direct configuration session, so
     am-config and idm-config are mostly empty there: look at the promotion, direct-config and esv
     kinds.
-  - Diffs never show secrets: secret-looking fields print as <masked>, encrypted ones as <encrypted>
-    (IDM writes those anew on every save, so they can differ without a change).
+  - Diffs show the values as they were logged; --mask hides those of secret-looking fields. An
+    encrypted value always prints as <encrypted>: IDM writes it anew on every save, so it can
+    differ without a change.
   - A restart is POST /environment/startup. IDM is usually up 3–5 minutes later, AM after 4–13, once
     for each instance.
 

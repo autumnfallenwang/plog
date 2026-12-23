@@ -1,4 +1,4 @@
-plog help output: the JSON summary field by field, the files, masking
+plog help output: the JSON summary field by field, the files, plain output and --mask
 
 Events go to files, one per line, each exactly as the tenant sent it (the same bytes; nothing
 dropped, reordered or rewritten unless you ask); stdout gets one short JSON summary. Read the
@@ -11,6 +11,8 @@ replaced. The summary:
   window            {from, to}: the window searched, UTC
   filters           {query, txid, level, split_noise}: query is the whole _queryFilter sent
   events            events written to events.jsonl
+  repeats_skipped   events the tenant sent twice, written once: it starts a page with the last
+                    event of the page before
   noise             with --split-noise, {events, file}: events moved to noise.jsonl; else null
   pages, requests   pages read, HTTP requests made (retries and the source list included)
   rate_limit_waits  pauses for the shared rate limit
@@ -24,22 +26,32 @@ progress line a minute (time, events per source, duplicates), then its summary: 
 total, duplicates, noise, errors, gaps, backfill, polls, requests, stopped_by, file. An event the
 tail endpoint sends twice, byte for byte, is written once and counted in duplicates.
 
-Events hold personal data and tokens. --echo prints them masked (JWTs, bearer and basic
-credentials, token, secret and password fields, Authorization and Cookie values, emails);
---no-mask shows them as returned. The files are never masked, so only their owner can read them;
-feed's files keep the system's usual permissions, for shippers that run as another user.
+tail's first answer holds events from up to about 30 s before the start, but not all of them:
+before_start counts them, and their time isn't complete in the file.
+
+PLAIN OUTPUT AND --mask
+Events hold personal data and tokens, and plog prints values as the tenant sent them. --mask, on
+stats, patterns, trace, changes, incident, watch and tail --echo, hides tokens, passwords, cookies
+and emails in what is printed and in the reports: JWTs, what follows Bearer or Basic, the values of
+secret-looking fields, name=value; name=value in a text. Use it for output you pass on. It is a
+help, not a guarantee: a secret that looks like an ordinary word stays. An encrypted value in a
+config prints as <encrypted>, and <id>, <email> or <jwt> in a pattern stand for the parts that
+differ, with or without it.
+
+The events files are never masked, so only their owner can read them; feed's files keep the
+system's usual permissions, for shippers that run as another user.
 ./plog-out/ gets a .gitignore that keeps it out of git; a folder named with -o elsewhere doesn't.
 
 stats, patterns, trace, changes and incident print the same fields about what was read (window,
 filters, events, truncated, covered, warnings; joined when large events came in two entries and
 were put together, see plog help filters), then their result, next (commands worth running
-next) and files. What they print from events is masked the same way. The warning unreadable_lines
+next) and files. The warning unreadable_lines
 counts lines of an --in file that aren't events; baseline_sampled says that patterns compared with
 a sample of the time before, because it held too many events.
 
-watch prints a line per thing that happens instead, and its JSON summary on stderr. Files plog
-derives (stats.json, patterns.json, timeline.txt, changes.json, report.md, watch.txt) are masked
-like stdout, unless --no-mask.
+watch prints a line per thing that happens instead, and its JSON summary on stderr. The reports
+(stats.json, patterns.json, timeline.txt, changes.json, report.md, watch.txt) are plain or masked
+like what is printed.
 
 --in takes a file or a run's folder. In a folder, noise.jsonl, baseline.jsonl and the files named
 -before.jsonl are left out: they hold what was set aside or read only to compare with.

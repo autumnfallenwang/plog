@@ -5,7 +5,7 @@
     {
       "command": "plog conn add",
       "summary": "save a connection profile and check its credentials",
-      "description": "A profile holds the tenant URL and a log API key, a service account, or both. search and tail need the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
+      "description": "A profile holds the tenant URL and a log API key, a service account, or both. Every command that reads logs needs the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
       "status": "built",
       "needs": "nothing (it stores the credentials you give and checks them)",
       "usage": "plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id> (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>] [--no-validate]",
@@ -146,7 +146,7 @@
       ],
       "examples": [
         {
-          "comment": "A profile with a log API key: enough for search and tail",
+          "comment": "A profile with a log API key: enough for every command that reads logs",
           "cmd": "plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>"
         },
         {
@@ -1415,6 +1415,10 @@
             "description": "events written to the file"
           },
           {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent a second time at the start of a page (it does so at every page), written once"
+          },
+          {
             "name": "noise",
             "description": "with --split-noise, {events, file}: what was moved to noise.jsonl; otherwise null"
           },
@@ -1486,7 +1490,7 @@
       ],
       "notes": [
         "There is no default window: give --since, or --from with --to. Times need a zone (Z or an offset).",
-        "Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.",
+        "Events reach the API late: usually within a minute, sometimes only after 3. So a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.",
         "Results come oldest first: if truncated, the newest events are the ones missing; check \"covered\".",
         "Text payloads (idm-core lines) need -q '/payload co \"...\"', which matches nothing inside JSON events; those use field paths. co ignores case.",
         "A field filter misses large events the tenant split into two text entries; the field_filter_split warning shows the \"or /payload co\" form that catches them.",
@@ -1507,7 +1511,7 @@
       "description": "Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.",
       "status": "built",
       "needs": "log API key",
-      "usage": "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]]",
+      "usage": "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--mask]]",
       "arguments": [
         {
           "name": "conn",
@@ -1593,7 +1597,7 @@
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print the events on stdout as they arrive (masked unless --no-mask); the summary then goes to stderr."
+          "description": "Print the events on stdout as they arrive (as sent, or masked with --mask); the summary then goes to stderr."
         },
         {
           "flags": "--split-noise",
@@ -1620,16 +1624,16 @@
           "description": "When it stops, wait until late events have arrived (3 minutes), search the same span once more and write what tail missed to <out>.late.jsonl. Costs a request for each 1,000 stored events."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "With --echo: show tokens, JWTs, emails and Authorization values unmasked. The file always keeps events as returned."
+          "description": "With --echo: hide tokens, passwords, cookies and emails in what is printed. By default the events are printed as the tenant sent them; the file always has them so."
         }
       ],
       "environment": [
@@ -1650,15 +1654,15 @@
           "cmd": "plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m"
         },
         {
-          "comment": "Errors as they happen, for a person watching (masked)",
-          "cmd": "plog tail dev -c am-core --level error --echo"
+          "comment": "Errors as they happen, for a person watching, tokens and emails hidden",
+          "cmd": "plog tail dev -c am-core --level error --echo --mask"
         },
         {
           "comment": "Only one journey's authentication events",
           "cmd": "plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq \"Login\"' --duration 10m"
         },
         {
-          "comment": "Events arrive 1–3 minutes late: keep tailing 3 minutes after a 20-minute test",
+          "comment": "For late events, keep tailing 3 minutes after a 20-minute test",
           "cmd": "plog tail dev -c am-core -o live.jsonl --duration 23m"
         }
       ],
@@ -1681,6 +1685,10 @@
           {
             "name": "total",
             "description": "events written"
+          },
+          {
+            "name": "before_start",
+            "description": "{events, from, complete}: events in the file from before tail was started; complete is false, since the endpoint leaves some of that time out. null when there are none"
           },
           {
             "name": "duplicates",
@@ -1748,11 +1756,11 @@
         }
       ],
       "notes": [
-        "Events reach the API 1–3 minutes late: keep tailing 3 minutes after the thing you're watching ends.",
+        "Events reach the API late (usually within a minute, sometimes only after 3): keep tailing 3 minutes after the thing you're watching ends.",
         "Run one tail per environment: the 60 requests a minute are shared with every other reader (see: plog help rate-limits).",
         "The endpoint re-sends batches; plog drops the duplicates and counts them.",
-        "It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits 4.",
-        "The first poll returns about the last 15 s, so the file starts a little before the command.",
+        "It polls every 5 s (12 of the 60 requests a minute) and pauses 2 s or more when the tenant says 10 or fewer are left (see: plog help rate-limits). Through errors it keeps trying for 5 minutes, then exits 4.",
+        "The first poll brings events from up to about 30 s before the start, but not all of them. before_start counts them; don't take the file for complete before the time you started it. --backfill completes it from the start on.",
         "The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s, around one poll). tail is for watching; for a complete record, add --backfill, or search the same span once 3 minutes have passed."
       ],
       "seeAlso": [
@@ -1768,7 +1776,7 @@
       "description": "For watching a test, a deployment or a restart without reading its log lines. Asks the tenant only for what it reports, prints a line when something happens, and with --until ends as soon as a condition is met. The events themselves go to a file.",
       "status": "built",
       "needs": "log API key (nothing with --in)",
-      "usage": "plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill]",
+      "usage": "plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill] [--mask]",
       "arguments": [
         {
           "name": "conn",
@@ -1917,16 +1925,16 @@
           "description": "Folder for events.jsonl, watch.txt and watch.json."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in the lines; events.jsonl always holds the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         }
       ],
       "environment": [
@@ -1965,7 +1973,7 @@
       ],
       "output": {
         "stdout": "one line per thing that happened, as it happens: <UTC time> <KIND> <text>. The JSON summary goes to stderr when it ends",
-        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, the lines; watch.json, the summary; late.jsonl with --backfill",
+        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, every line, also the NEW ones stdout only counts; watch.json, the summary; late.jsonl with --backfill",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -1993,7 +2001,7 @@
           },
           {
             "name": "counts",
-            "description": "{logins, errors, warnings, new_patterns, idm_5xx, changes, other}: logins by result, errors by source"
+            "description": "{logins, errors, warnings, new_patterns, idm_5xx, changes, other}: logins by result, errors by source. A wrong password counts as a FAILED login only when the journey ends there"
           },
           {
             "name": "logins_failing",
@@ -2045,10 +2053,10 @@
         }
       ],
       "notes": [
-        "KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before; CHANGE a config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for 10 minutes while others fail, and when it works again; GAP events may be missing; LATE what --backfill added; UNTIL or END the last line.",
+        "KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before (at most 5 a minute, those with an exception first, then a line that counts the others; watch.txt has all of them); CHANGE a config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for 10 minutes while others fail, and when it works again; GAP events may be missing; LATE what --backfill added; UNTIL or END the last line.",
         "CONDITIONS: restart ready (the first IDM and the first AM instance are up, after the last request to restart if one is seen); no <what> for <time>; <what>><n> or >=<n>, with /<time> for a rate; text \"<words>\" (in a message or an exception, any case). <what> is SUCCESSFUL or FAILED (logins), errors, warnings, new, 5xx (IDM's answers) or changes.",
         "Unless -q or --level all, the tenant is asked only for: messages of --level and worse, completed journeys, IDM 5xx answers, config changes, environment writes and restarts. events.jsonl holds those, not every event: plog tail records everything.",
-        "Events arrive 20–40 s after they happen, so no <what> for <time> is judged a minute late.",
+        "Events arrive late (usually within a minute, sometimes only after 3), so no <what> for <time> is judged a minute late. A login that comes later still can end the wait too early.",
         "A journey saved without a difference gets no CHANGE line. AM records journey saves as dsameuser; plog changes finds the person.",
         "It polls every 5 s, 12 of the 60 requests a minute every reader shares. If another plog tail or watch runs on the same profile, a warning names its file."
       ],
@@ -2142,8 +2150,8 @@
         }
       ],
       "notes": [
-        "Then: plog patterns dev -c am-core --level error --from mark:step-3 --to mark:step-3-done",
-        "The time is this machine's. Events reach the API 1–3 minutes late, so ask about the end of a step 3 minutes after it.",
+        "Then: plog patterns dev -c am-core --level error --from mark:step-3 --to mark:step-3-done. In --from and --to a label with spaces can be written with dashes instead.",
+        "The time is this machine's. Events reach the API late (usually within a minute, sometimes only after 3), so ask about the end of a step 3 minutes after it.",
         "Marks belong to the working folder; set PLOG_MARKS to share them between folders."
       ],
       "seeAlso": [
@@ -2771,16 +2779,16 @@
           "description": "Stop after n events; the summary then says \"truncated\"."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         },
         {
           "flags": "--strict",
@@ -2827,7 +2835,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: groups, buckets, anomalies, next (a screen at most)",
-        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket, masked like stdout",
+        "files": "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -2844,6 +2852,10 @@
           {
             "name": "events",
             "description": "events read"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent twice, at the start of a page, counted once (not with --in)"
           },
           {
             "name": "requests, rate_limit_waits",
@@ -2930,6 +2942,7 @@
       "notes": [
         "no_good_result: 10 minutes or more without a SUCCESSFUL (or the preset's good value) while at least 3 other results came, more in a row than the window's own success rate explains. Service accounts are left out of the logins preset, so they can't hide an outage.",
         "spike: a bucket with 10 or more, at least 4 times its group's median and 3 times the busiest tenth of the others. silence: buckets without events where there usually are 5 or more. Both need 6 whole buckets.",
+        "A wrong password counts as a FAILED login only when the journey ends there; most journeys let the person try again first.",
         "An event without a field counts as (none).",
         "With --in, plog applies -c, -q, --level and the window itself, with the tenant's rules."
       ],
@@ -3119,16 +3132,16 @@
           "description": "Stop after n events; the summary then says \"truncated\"."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         },
         {
           "flags": "--strict",
@@ -3175,7 +3188,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: the top patterns, the new ones, next (a screen at most)",
-        "files": "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern, masked like stdout",
+        "files": "<out>/events.jsonl (not with --in) and baseline.jsonl, the events exactly as sent; <out>/patterns.json, every pattern",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -3192,6 +3205,10 @@
           {
             "name": "events",
             "description": "events read"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent twice, at the start of a page, counted once (not with --in)"
           },
           {
             "name": "requests, rate_limit_waits",
@@ -3285,7 +3302,7 @@
       ],
       "notes": [
         "With the baseline_sampled warning, a rare pattern marked new may have been there before, and the baseline counts are those of the sample.",
-        "In a template, <n>, <id>, <host>, <time> and the like are masked values, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
+        "In a template, <n>, <id>, <host>, <time> and the like stand for values that differ from message to message, <json:a,b> is a JSON value with those keys, and <*> is a word that differs between messages.",
         "cause is the root of the exception (the last \"Caused by:\"), the commonest one if they differ.",
         "Audit and access events have no message, so plog describes them: the journey and result, or the request and status.",
         "idm-core with --level: the tenant then leaves out the header line that names the logger, so those patterns have none."
@@ -3428,16 +3445,16 @@
           "description": "Stop after n events; the summary then says \"truncated\"."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         },
         {
           "flags": "--strict",
@@ -3480,7 +3497,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: how each journey ended, problems, and the timeline",
-        "files": "<out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in); <out>/timeline.txt, a line for every event, masked like stdout",
+        "files": "<out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in); <out>/timeline.txt, a line for every event",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -3497,6 +3514,10 @@
           {
             "name": "events",
             "description": "events read"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent twice, at the start of a page, counted once (not with --in)"
           },
           {
             "name": "requests, rate_limit_waits",
@@ -3532,7 +3553,11 @@
           },
           {
             "name": "problems",
-            "description": "warnings and errors as patterns, as plog patterns has them"
+            "description": "up to 5 warnings and errors as patterns: those with an exception (cause) first, then the most frequent"
+          },
+          {
+            "name": "more_problems",
+            "description": "how many more there are, if any"
           },
           {
             "name": "timeline",
@@ -3588,7 +3613,7 @@
         "The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same browser's next requests share.",
         "idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their stack traces don't, so search idm-core around that time for more.",
         "A narrow window is much faster: looking through a day of idm-core for an id can take the tenant a minute or more; -c without idm-core skips that.",
-        "Nothing found usually means the window: the id must be within it, events arrive 1–3 minutes late, and the tenant keeps 30 days."
+        "Nothing found usually means the window: the id must be within it, events arrive late (usually within a minute, sometimes only after 3), and the tenant keeps 30 days."
       ],
       "seeAlso": [
         "plog patterns",
@@ -3758,16 +3783,16 @@
           "description": "Stop after n events; the summary then says \"truncated\"."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         },
         {
           "flags": "--strict",
@@ -3823,7 +3848,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: counts by kind and person, the latest changes, restarts",
-        "files": "<out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in); <out>/changes.json, every change with its whole diff, masked like stdout",
+        "files": "<out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in); <out>/changes.json, every change with its whole diff",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -3840,6 +3865,10 @@
           {
             "name": "events",
             "description": "events read"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent twice, at the start of a page, counted once (not with --in)"
           },
           {
             "name": "requests, rate_limit_waits",
@@ -3928,7 +3957,7 @@
         "A journey save writes every node; it is one change, with nodes_changed naming the nodes that differ.",
         "AM saves journeys as its internal user, dsameuser. plog finds the admin by the session the save was made in (recorded_as in changes.json); only when the session's start can't be found does by stay dsameuser.",
         "On staging and production, config arrives by promotion or a direct configuration session, so am-config and idm-config are mostly empty there: look at the promotion, direct-config and esv kinds.",
-        "Diffs never show secrets: secret-looking fields print as <masked>, encrypted ones as <encrypted> (IDM writes those anew on every save, so they can differ without a change).",
+        "Diffs show the values as they were logged; --mask hides those of secret-looking fields. An encrypted value always prints as <encrypted>: IDM writes it anew on every save, so it can differ without a change.",
         "A restart is POST /environment/startup. IDM is usually up 3–5 minutes later, AM after 4–13, once for each instance."
       ],
       "seeAlso": [
@@ -4021,10 +4050,10 @@
           "value": "n",
           "type": "integer",
           "choices": null,
-          "default": 20,
+          "default": 30,
           "required": false,
           "tenantSide": false,
-          "description": "Timeline lines to print, from both ends; report.md has up to 200."
+          "description": "Timeline lines to print: logins, restarts and changes first, then new errors, those with an exception and the frequent ones first. report.md has up to 200."
         },
         {
           "flags": "-o, --out <dir>",
@@ -4048,19 +4077,19 @@
           "default": 20000,
           "required": false,
           "tenantSide": false,
-          "description": "Stop each of the reads (logins, AM errors, IDM errors, 5xx, changes) after n events; the summary then says \"truncated\", and a finding says up to when."
+          "description": "Read at most n events of each kind (logins, AM errors, IDM errors, 5xx, changes). Of too many errors, those around the start of an outage are read whole and the others as a sample; the summary then says \"truncated\", and a finding what is a sample."
         },
         {
-          "flags": "--no-mask",
+          "flags": "--mask",
           "short": null,
-          "long": "--no-mask",
+          "long": "--mask",
           "value": null,
           "type": "boolean",
           "choices": null,
           "default": null,
           "required": false,
           "tenantSide": false,
-          "description": "Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events."
+          "description": "Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are."
         },
         {
           "flags": "--strict",
@@ -4107,7 +4136,7 @@
       ],
       "output": {
         "stdout": "one JSON summary: findings, logins, outages, and a short timeline",
-        "files": "<out>/report.md, masked like stdout; the events exactly as sent (not with --in): logins.jsonl, am-errors.jsonl and idm-errors.jsonl (and -before.jsonl of each), idm-5xx.jsonl, changes.jsonl, idm-ready.jsonl",
+        "files": "<out>/report.md; the events exactly as sent (not with --in): logins.jsonl, am-errors.jsonl and idm-errors.jsonl (and -before.jsonl of each), idm-5xx.jsonl, changes.jsonl, idm-ready.jsonl",
         "fields": [
           {
             "name": "command, conn or in, sources",
@@ -4124,6 +4153,10 @@
           {
             "name": "events",
             "description": "events read"
+          },
+          {
+            "name": "repeats_skipped",
+            "description": "events the tenant sent twice, at the start of a page, counted once (not with --in)"
           },
           {
             "name": "requests, rate_limit_waits",
@@ -4167,7 +4200,7 @@
           },
           {
             "name": "timeline",
-            "description": "<month-day time>  <what>, oldest first"
+            "description": "<month-day time>  <what>, oldest first: the --top lines that matter most; the last one says what is left out"
           },
           {
             "name": "files",
@@ -4211,6 +4244,7 @@
         "An outage is a stretch without a SUCCESSFUL journey of 10 minutes or more in which 3 or more failed, too many to be chance at this tenant's failure rate. Quiet nights don't count.",
         "The last change before a failure is only the last one before it. Check it with the command next to it before blaming it.",
         "Without a success before it, an outage may have begun earlier: use a longer --before.",
+        "It reads the logins first. All errors from 5 minutes before the last good login to 10 minutes after the first failure are read; of the others a sample when there are too many. An error that came once, away from the outage, can be missing then: plog search finds it.",
         "About 8 requests for a window of a few hours, more where there are many errors (one for each 1,000)."
       ],
       "seeAlso": [
@@ -4440,7 +4474,7 @@
     },
     {
       "name": "output",
-      "summary": "the JSON summary field by field, the files, masking",
+      "summary": "the JSON summary field by field, the files, plain output and --mask",
       "status": "written"
     },
     {

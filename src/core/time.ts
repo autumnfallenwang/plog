@@ -15,7 +15,8 @@ export const DAY_MS = 24 * HOUR_MS;
 /** The longest window one request may cover. */
 export const MAX_REQUEST_MS = DAY_MS;
 export const RETENTION_MS = 30 * DAY_MS;
-/** Events reach the API 1–3 minutes late. */
+/** How late events reach the API, in words: the same ones wherever plog says it. */
+export const LATE = "usually within a minute, sometimes only after 3";
 export const LAG_MS = 3 * MINUTE_MS;
 /** A --to this far ahead is allowed, for clock skew. */
 export const SKEW_MS = MINUTE_MS;
@@ -55,47 +56,93 @@ export function parseDuration(text: string, option: string, example: string): nu
 const ISO =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
 
+/** What a time as typed is, or what is wrong with it and what it could have meant. */
+type Read =
+  | { date: Date }
+  | { wrong: { message: string; why?: string }; meant: Date[] /** the likeliest first */ };
+
 /** An ISO 8601 time with a zone. A date alone or a time without a zone is refused (ADR 0018). */
-export function parseTime(text: string, option: string, example: (value: string) => string): Date {
+function readTime(text: string, option: string): Read {
   const m = text.trim().match(ISO);
   if (!m) {
-    throw new UsageError({
-      message: `${option} ${text} isn't a time plog can read.`,
-      why: "Times are ISO 8601 with a zone: 2026-12-16T11:05:00Z, or 2026-12-16T06:05:00-05:00.",
-      tries: [example("2026-12-16T11:05:00Z")],
-    });
+    return {
+      wrong: {
+        message: `${option} ${text} isn't a time plog can read.`,
+        why: "Times are ISO 8601 with a zone: 2026-12-16T11:05:00Z, or 2026-12-16T06:05:00-05:00.",
+      },
+      meant: [],
+    };
   }
-  const [, y, mo, d, h, mi, s = "00", frac = "", zone] = m;
-  if (h === undefined) {
-    throw new UsageError({
-      message: `${option} ${text} is a date without a time.`,
-      why: "plog doesn't guess the time of day or the zone; give both.",
-      tries: [example(`${y}-${mo}-${d}T00:00:00Z`)],
-    });
+  const [, y, mo, d, h = "00", mi = "00", s = "00", frac = "", zone] = m;
+  const isReal =
+    Number(mo) >= 1 && Number(mo) <= 12 && validDay(y, mo, d) && Number(h) < 24 && Number(mi) < 60;
+  if (!isReal || Number(s) > 59) {
+    return { wrong: { message: `${option} ${text} isn't a real time.` }, meant: [] };
   }
   const clock = `${y}-${mo}-${d}T${h}:${mi}:${s}${frac}`;
+  if (m[4] === undefined) {
+    // A window "to" a day most likely means all of it.
+    const day = Date.parse(`${clock}Z`) + (option === "--to" ? DAY_MS : 0);
+    return {
+      wrong: {
+        message: `${option} ${text} is a date without a time.`,
+        why: "plog doesn't guess the time of day or the zone; give both.",
+      },
+      meant: [new Date(day)],
+    };
+  }
   if (!zone) {
-    // What it would be in UTC, and what it would be if it meant this machine's local time.
-    const asLocal = new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}`);
-    throw new UsageError({
-      message: `${option} ${text} has no zone.`,
-      why: "Whether it means UTC or local time is a guess that can shift the window by hours, so plog doesn't guess. Add Z for UTC, or the offset.",
-      tries: [
-        example(`${clock}Z`),
-        ...(Number.isNaN(asLocal.getTime()) ? [] : [example(utc(asLocal))]),
-      ],
-    });
+    return {
+      wrong: {
+        message: `${option} ${text} has no zone.`,
+        why: "Whether it means UTC or local time is a guess that can shift the window by hours, so plog doesn't guess. Add Z for UTC, or the offset.",
+      },
+      // In UTC, and on this machine's clock.
+      meant: [new Date(`${clock}Z`), new Date(clock)],
+    };
   }
   const z = zone.toUpperCase() === "Z" ? "Z" : zone.replace(/^([+-]\d{2})(\d{2})$/, "$1:$2");
-  const date = new Date(`${clock}${z}`);
-  const sameDay = !Number.isNaN(date.getTime()) && Number(mo) >= 1 && Number(mo) <= 12;
-  if (!sameDay || Number(h) > 23 || Number(mi) > 59 || Number(s) > 59 || !validDay(y, mo, d)) {
-    throw new UsageError({
-      message: `${option} ${text} isn't a real time.`,
-      tries: [example("2026-12-16T11:05:00Z")],
-    });
+  return { date: new Date(`${clock}${z}`) };
+}
+
+/** One time on its own; the window of a search is read as a whole (resolveWindow). */
+export function parseTime(text: string, option: string, example: (value: string) => string): Date {
+  const r = readTime(text, option);
+  if ("date" in r) return r.date;
+  const meant = r.meant.length ? [...new Set(r.meant.map(utc))] : ["2026-12-16T11:05:00Z"];
+  throw new UsageError({ ...r.wrong, tries: meant.map(example) });
+}
+
+/**
+ * Windows to suggest for what was typed, as `--from … --to …`. Each of them runs: it starts before
+ * it ends and doesn't end in the future. A time typed in full stays as it was typed.
+ */
+function windowsLike(from: string | undefined, to: string | undefined, now: Date): string[] {
+  const minute = (t: number) => Math.floor(t / MINUTE_MS) * MINUTE_MS;
+  type End = { at: number; text: string };
+  const end = (at: number): End => ({ at, text: utc(new Date(at)) });
+  const ends = (text: string | undefined, option: string): Array<End | undefined> => {
+    if (text === undefined) return [undefined];
+    const r = readTime(text, option);
+    if ("date" in r) return [{ at: r.date.getTime(), text }];
+    return r.meant.length ? r.meant.map((d) => end(d.getTime())) : [undefined];
+  };
+  const starts = ends(from, "--from");
+  const stops = ends(to, "--to");
+  const latest = end(minute(now.getTime()));
+  const out = new Set<string>();
+  for (let i = 0; i < Math.max(starts.length, stops.length); i++) {
+    const given = { from: starts[i] ?? starts[0], to: stops[i] ?? stops[0] };
+    // The other way round, when that is all that is wrong.
+    const swap = given.from && given.to && given.from.at > given.to.at;
+    let [a, b] = swap ? [given.to, given.from] : [given.from, given.to];
+    if (!b || b.at > now.getTime() + SKEW_MS) b = latest;
+    a ??= end(b.at - HOUR_MS);
+    if (a.at === b.at && b.at + HOUR_MS <= now.getTime()) b = end(b.at + HOUR_MS);
+    if (a.at < b.at) out.add(`--from ${a.text} --to ${b.text}`);
   }
-  return date;
+  if (out.size === 0) out.add(`--from ${end(latest.at - HOUR_MS).text} --to ${latest.text}`);
+  return [...out];
 }
 
 function validDay(y = "", mo = "", d = ""): boolean {
@@ -121,23 +168,19 @@ export interface Window {
 export function resolveWindow(input: WindowInput, now: Date, base: string): Window {
   const { since, from, to } = input;
   const command = base.match(/^plog (\S+)/)?.[1] ?? "search";
-  const hourAgo = utc(new Date(Math.floor((now.getTime() - HOUR_MS) / MINUTE_MS) * MINUTE_MS));
-  const nowText = utc(new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS));
+  const windows = () => windowsLike(from, to, now).map((w) => `${base} ${w}`);
   if (since === undefined && from === undefined && to === undefined) {
     throw new UsageError({
       message: `${command} needs a time window.`,
       why: "plog never assumes one, so a result can't silently cover the wrong period.",
-      tries: [`${base} --since 30m`, `${base} --from ${hourAgo} --to ${nowText}`],
+      tries: [`${base} --since 30m`, ...windows()],
     });
   }
   if (since !== undefined && (from !== undefined || to !== undefined)) {
     throw new UsageError({
       message: "give --since, or --from with --to, not both.",
       why: "Two windows can't both be searched; plog won't pick one for you.",
-      tries: [
-        `${base} --since ${since}`,
-        `${base} --from ${from ?? hourAgo} --to ${to ?? nowText}`,
-      ],
+      tries: [`${base} --since ${since}`, ...windows()],
     });
   }
   if (since !== undefined) {
@@ -155,22 +198,24 @@ export function resolveWindow(input: WindowInput, now: Date, base: string): Wind
     throw new UsageError({
       message: `${given} needs ${given === "--to" ? "--from" : "--to"} as well.`,
       why: "A window has a start and an end; for one that ends now, use --since.",
-      tries: [`${base} --from ${from ?? hourAgo} --to ${to ?? nowText}`, `${base} --since 1h`],
+      tries: [...windows(), `${base} --since 1h`],
     });
   }
-  const f = parseTime(from, "--from", (v) => `${base} --from ${v} --to ${to}`);
-  const t = parseTime(to, "--to", (v) => `${base} --from ${from} --to ${v}`);
+  const [first, last] = [readTime(from, "--from"), readTime(to, "--to")];
+  if (!("date" in first)) throw new UsageError({ ...first.wrong, tries: windows() });
+  if (!("date" in last)) throw new UsageError({ ...last.wrong, tries: windows() });
+  const [f, t] = [first.date, last.date];
   if (f.getTime() >= t.getTime()) {
     throw new UsageError({
       message: `--from ${from} isn't before --to ${to}.`,
-      tries: [`${base} --from ${utc(t)} --to ${utc(f)}`],
+      tries: windows(),
     });
   }
   if (t.getTime() > now.getTime() + SKEW_MS) {
     throw new UsageError({
       message: `--to ${to} is in the future (now is ${utc(now)}).`,
       why: "Logs that don't exist yet can't be searched; for a window ending now, use --since.",
-      tries: [`${base} --from ${from} --to ${nowText}`],
+      tries: windows(),
     });
   }
   return { from: f, to: t };

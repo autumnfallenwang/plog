@@ -49,6 +49,17 @@ Requests carry `User-Agent: plog/<version>`, so a tenant's own access logs can t
 
 Profile names use letters, digits, `-` and `_`. Secrets can also come from environment variables instead of the file: `PLOG_<NAME>_LOG_API_SECRET` and `PLOG_<NAME>_SA_JWK`, where `<NAME>` is the profile name in upper case with `-` turned into `_` (profile `my-dev` → `PLOG_MY_DEV_LOG_API_SECRET`). A variable that is set is used instead of the value in the file. `conn add` refuses a name whose variable form clashes with an existing profile (`a-b` and `a_b`). No command prints a stored secret, not even in part: `conn show` says only where each one comes from (the file or a variable).
 
+## Plain output and `--mask`
+
+What plog prints from events is plain: values as the tenant sent them ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md)). `--mask`, on `stats`, `patterns`, `trace`, `changes`, `incident`, `watch` and `tail --echo`, hides in what is printed and in the reports a command writes:
+
+- JWTs, and what follows `Bearer` or `Basic`;
+- values of secret-looking fields (passwords, tokens, secrets, API keys, `Authorization`, `Cookie`), as fields, in JSON inside a message, and as `password=…`;
+- cookies in a text: every value of `name=value; name=value`, and after the word cookie;
+- email addresses.
+
+It is a help, not a guarantee: a secret that looks like an ordinary word stays. The events files and `feed` are never masked. plog's own keys and tokens are never printed, with or without it.
+
 ## Commands
 
 ```
@@ -127,18 +138,18 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
   - `--txid` is passed as `transactionId`.
   - `--level` keeps that level and everything more severe (`warn` = warnings and errors), as in every log tool; `all`, the default, sends no level filter. It becomes one tenant-side filter that covers every source and any mix of them (plan Q6, Q7, checked live): `/payload/level eq "<word>"` (AM, IDM and WS JSON sources), `/payload/severity eq "<word>"` (environment-access, lower case; `eq` ignores case) and `/payload sw "<word>:"` (idm-core, the only text source: Java logging lines that start with the level; `sw` is case-sensitive, so lines that merely mention the word don't match). The words are pctl's: `error` = SEVERE, ERROR, FATAL; `warn` adds WARNING, WARN, CONFIG; `info` adds INFO, INFORMATION; `debug` adds DEBUG, FINE, FINER, FINEST. Lines without a level (idm-core's header and stack-trace lines) are left out unless `--level all`.
   - Nothing is filtered after download by default. `--split-noise` moves events whose JSON `logger` is on the noise list into `noise.jsonl` beside `events.jsonl` (never drops them) and the summary counts them. The list is pctl's and frodo's 97 AM debug loggers plus 6 seen flooding a debug-level tenant; text payloads are never noise; `noise.json` changes it ([research/pctl-log-code.md](research/pctl-log-code.md#noise-pctl-frodo-then-and-now)).
-- **Output:** `<dir>/events.jsonl` (default `./plog-out/<name>-search-<UTC time>/`), one event per line, each the exact text the tenant sent (`payload`, `source`, `timestamp`, `type`; the tenant sends compact JSON, checked live), written page by page. stdout:
+- **Output:** `<dir>/events.jsonl` (default `./plog-out/<name>-search-<UTC time>/`), one event per line, each the exact text the tenant sent (`payload`, `source`, `timestamp`, `type`; the tenant sends compact JSON, checked live), written page by page. The tenant starts each page with the last event of the one before (checked live at 24 page edges); that repeat is written once and counted in `repeats_skipped` ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)). stdout:
 
   ```json
   {"command": "search", "conn": "<name>", "sources": ["am-core"],
    "window": {"from": "2026-12-16T11:05:00Z", "to": "2026-12-16T11:30:00Z"},
    "filters": {"query": "/payload/level eq \"ERROR\" or …", "txid": null, "level": "error", "split_noise": false},
-   "events": 97, "noise": null, "pages": 1, "requests": 1, "rate_limit_waits": 0, "seconds": 2,
+   "events": 97, "repeats_skipped": 0, "noise": null, "pages": 1, "requests": 1, "rate_limit_waits": 0, "seconds": 2,
    "truncated": false, "covered": {"first": "2026-12-16T11:05:02Z", "last": "2026-12-16T11:29:51Z"},
    "warnings": [], "file": "plog-out/<name>-search-20261221T180000Z/events.jsonl"}
   ```
 - **Warnings** (a `warnings` array in the summary, never silent):
-  - `recent_window`: the window ends less than 3 minutes before now; events arrive 1–3 minutes late, so its last minutes may be incomplete. The warning gives that span. It is expected on every `--since` search (they end now); the help and the skill say so, so an agent doesn't treat it as a failure.
+  - `recent_window`: the window ends less than 3 minutes before now; events reach the API late (usually within a minute, sometimes only after 3), so its last minutes may be incomplete. The warning gives that span. It is expected on every `--since` search (they end now); the help and the skill say so, so an agent doesn't treat it as a failure.
   - `field_filter_split`: the filter uses a JSON field path (from `-q`, or `--level` on a JSON source). The tenant stores large JSON events as two text/plain entries, which a field filter can't match, so plog can't see or count what it missed; the warning shows the `… or /payload co "…"` form that catches both halves.
   - `text_filter_json`: the filter matches whole payloads as text (`/payload co "…"`) and every source searched holds JSON events, where that never matches (checked live, M6).
   - `split_entries`: fragments of split events did arrive; plog counts them, and the file keeps them as returned. A fragment is a `text/plain` event from a source other than idm-core, since every other source is JSON (plan Q8; the event type can't be filtered on the tenant: a 500). The analysis commands put the two halves together and count that in `joined`; there the warning is left for halves without a partner ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)).
@@ -151,14 +162,14 @@ plog search <name> -c <source[,source]> (--from <ts> --to <ts> | --since <dur>)
 
 ```
 plog tail <name> -c <source[,source]> [-q '<_queryFilter>'] [--level ...]
-          [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]] [-v]
+          [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--mask]] [-v]
 ```
 
 - Polls `/monitoring/logs/tail` with all sources in one request every 5 s (pctl's interval, 12 requests a minute), with the same pacing as search; an event the endpoint sends twice, byte for byte, is written once and counted (`duplicates`); keeps going through 429s, 5xx and network errors, reports a stretch over a minute without a good poll (or a poll that came back with the 15,000-event maximum) in `gaps`, and gives up with exit 4 after 5 minutes of failures. `-q`, `--level` and `--split-noise` work as in search.
 - Writes events to the file (default `./plog-out/<name>-tail-<UTC time>.jsonl`); stops after `--duration` or on Ctrl-C, then prints the JSON summary (events per source, duplicates dropped, errors, gaps).
-- The tail endpoint can skip events: side by side with pctl's tail and checked against the stored log, plog's tail missed 2.1% and pctl's 0.5% of a busy 30 s (the same 55 events for both, around one moment; no tail returned an event the tenant hadn't stored). It also runs 20–40 s behind. So tail is for watching; a complete record is a search of the same span once the 1–3 minute lag has passed, and `--backfill` does that when tail stops: it waits 3 minutes, searches the span again, and writes what tail didn't bring to `<out>.late.jsonl`, counted (`skipped` are those it passed over, the others were too recent). Other tools that poll by event time all have this gap ([research/tail-late-events.md](research/tail-late-events.md)).
-- stdout is one thing at a time, so it can be parsed or piped: the JSON summary when tail stops, or with `--echo` the events as they arrive (one per line, **masked by default**: JWTs, bearer and basic credentials, token, secret and password fields, `Authorization` and `Cookie` values, emails; `--no-mask` prints them as sent) and the summary on stderr. A progress line a minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`) goes to stderr. The file always holds events exactly as sent.
-- Note: events reach the API 1–3 minutes late; the summary says so when a run is shorter than that.
+- The tail endpoint can skip events: side by side with pctl's tail and checked against the stored log, plog's tail missed 2.1% and pctl's 0.5% of a busy 30 s (the same 55 events for both, around one moment; no tail returned an event the tenant hadn't stored). It also runs 20–40 s behind. Its first answer holds events from up to about 30 s before the start, but not all of them; the summary counts them (`before_start`), so nobody takes the file for a complete record of that time. So tail is for watching; a complete record is a search of the same span once late events have arrived (3 minutes), and `--backfill` does that when tail stops: it waits 3 minutes, searches the span again, and writes what tail didn't bring to `<out>.late.jsonl`, counted (`skipped` are those it passed over, the others were too recent). Other tools that poll by event time all have this gap ([research/tail-late-events.md](research/tail-late-events.md)).
+- stdout is one thing at a time, so it can be parsed or piped: the JSON summary when tail stops, or with `--echo` the events as they arrive (one per line, as sent; masked with `--mask`, see [Plain output](#plain-output-and---mask)) and the summary on stderr. A progress line a minute (`12:01 am-core 1,204 | idm-core 23,580 | dup 312`) goes to stderr. The file always holds events exactly as sent.
+- Events reach the API late (usually within a minute, sometimes only after 3): keep tailing 3 minutes after what you watch ends.
 - Exit codes: 0 stopped by `--duration` or Ctrl-C; 1 other failure; 2 usage; 3 auth; 4 gave up after repeated API errors.
 
 ### feed
@@ -184,7 +195,7 @@ A complete copy of the tenant's events for a log engine ([ADR 0021](adr/0021-fee
 ```
 plog stats (<name> | --in <path>) (--preset <name> | -c <source[,source]>)
            (--since <dur> | --from <ts> --to <ts>) [--by <dur>] [--group <field,…>] [--top 10]
-           [-q ...] [--txid ...] [--level ...] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+           [-q ...] [--txid ...] [--level ...] [-o <dir>] [--max-events N] [--mask] [--strict]
 ```
 
 Counts events by time bucket and fields, and says what stands out ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)).
@@ -202,7 +213,7 @@ plog patterns (<name> -c <source[,source]> | --in <path>) (--since <dur> | --fro
 ```
 
 Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-locally.md)): each with its count, source, level, logger, root cause, first and last time, and a transaction id to follow.
-- Ids, numbers, hosts, times and tokens are masked, JSON in a message becomes its key names, and similar messages of one logger merge, the differing words shown as `<*>`. Two messages that name different exceptions never merge.
+- Ids, numbers, hosts, times, addresses and tokens become placeholders (`<id>`, `<n>`), so messages that are alike count together; JSON in a message becomes its key names, and similar messages of one logger merge, the differing words shown as `<*>`. Two messages that name different exceptions never merge.
 - An idm-core record (header, level line, causes: several events) counts as one message. Audit and access events have no message, so plog describes them (the journey and its result, the request and its status).
 - `--baseline 1h` (the time just before the window) or a saved file marks the patterns it doesn't have as `new`; new ones too rare for the top list are in `also_new`. On a tenant at most 20,000 events are read for it (`--max-events` sets another limit), spread over the whole time when there are more; `vs_baseline.sampled` and the `baseline_sampled` warning say so ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
@@ -210,19 +221,19 @@ Reduces messages to templates ([ADR 0023](adr/0023-stats-and-patterns-analyse-lo
 
 ```
 plog trace (<name> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>)
-           [--exact] [-c <source[,source]>] [--top 40] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+           [--exact] [-c <source[,source]>] [--top 40] [-o <dir>] [--max-events N] [--mask] [--strict]
 ```
 
 One transaction across AM and IDM as a timeline ([ADR 0024](adr/0024-trace-and-changes.md)).
 - It searches for the **root** of the id (`<id>/0/1` → `<id>`; `<uuid>-request-3` → `<uuid>`), which also finds what AM asked of IDM and the journey's other requests; `--exact` keeps to the id as given. Two searches run side by side: the JSON sources by `/payload/transactionId`, idm-core by text.
-- `timeline`: steps, results, requests, warnings and errors on a line each, in order; quieter debug lines between them folded into counts. `timeline.txt` has a line for every event. Also `journeys` (how each ended) and `problems` (as patterns).
+- `timeline`: steps, results, requests, warnings and errors on a line each, in order; quieter debug lines between them folded into counts. `timeline.txt` has a line for every event. Also `journeys` (how each ended) and `problems` (as patterns: those with an exception first, then the most frequent; `more_problems` counts the rest).
 
 ### changes
 
 ```
 plog changes (<name> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
              [--type <list>] [--object <text>] [--by <text>] [--resolve] [--no-restarts]
-             [--top 20] [-o <dir>] [--max-events N] [--no-mask] [--strict]
+             [--top 20] [-o <dir>] [--max-events N] [--mask] [--strict]
 ```
 
 Who changed what, from am-config, idm-config and environment-access at once ([ADR 0024](adr/0024-trace-and-changes.md)).
@@ -230,19 +241,19 @@ Who changed what, from am-config, idm-config and environment-access at once ([AD
 - **Who** is the person: AM records journey saves as its internal user `dsameuser`, and plog finds the admin by the session. `--resolve` adds names for scripts and realm users with the service account.
 - **Flags:** `no_change`, `full_replace`, `duplicate_entry`, `failed`.
 - **Restarts:** each request (`POST /environment/startup`) with how long IDM and AM took to come up, and starts nobody asked for. This needs a second search in idm-core, one request for each day; `--no-restarts` leaves it out.
-- Diffs are masked in the output and in `changes.json`; only `events.jsonl` has the original values.
+- Diffs show the values as they are; with `--mask`, secret-looking fields are hidden. An encrypted value is always `<encrypted>`: every save writes it anew.
 
 ### watch
 
 ```
 plog watch (<name> | --in <path>) [--until '<condition>'] [--duration <dur>]
            [-c <source[,source]>] [-q '<_queryFilter>'] [--level error] [--every 1m]
-           [--baseline 1h | --no-baseline] [--backfill] [-o <dir>] [--no-mask]
+           [--baseline 1h | --no-baseline] [--backfill] [-o <dir>] [--mask]
 ```
 
 tail's loop with an analysis on top ([ADR 0025](adr/0025-watch-and-incident.md)): one line on stdout for each thing that happens, so an agent that wakes on each line wakes for a reason.
 - **Asks only for what it reports:** logins, messages of `--level` and worse, IDM 5xx answers, config and environment writes, restarts. `-q` replaces that filter; `--level all` drops it. `events.jsonl` has what came, as sent.
-- **Lines:** `NEW` (an error pattern not seen in the hour before, which is searched at the start), `CHANGE`, `RESTART`, `LOGINS` (none successful for 10 minutes while others fail; working again), `GAP`, `LATE`, `SUM` every `--every` when something was counted, and `UNTIL` or `END` last. The JSON summary goes to stderr and to `watch.json`.
+- **Lines:** `NEW` (an error pattern not seen in the hour before, which is searched at the start; at most 5 a minute on stdout, those with an exception first, then one line that counts the others; `watch.txt` has all), `CHANGE`, `RESTART`, `LOGINS` (none successful for 10 minutes while others fail; working again), `GAP`, `LATE`, `SUM` every `--every` when something was counted, and `UNTIL` or `END` last. The JSON summary goes to stderr and to `watch.json`.
 - **`--until`:** `restart ready`, `no <what> for <time>`, `<what>><n>[/<time>]`, `text "<words>"`, joined with `or`; anything else is a usage error. Exit 0 when met, 1 when the time is over first. With a `-q` of the user's own, the condition's events are let through too.
 - **`--in`:** a finished file is played through by its own times; one that a running tail or watch still writes is followed, without a request to the tenant.
 - A second tail or watch on a profile gets a warning that names the first one's file.
@@ -253,19 +264,19 @@ tail's loop with an analysis on top ([ADR 0025](adr/0025-watch-and-incident.md))
 plog mark <label>
 ```
 
-Notes the time under a name in `./plog-out/marks.jsonl` (`$PLOG_MARKS` moves it). Every `--from` and `--to` takes `mark:<label>`; the latest mark of a name counts. Events files never hold marks.
+Notes the time under a name in `./plog-out/marks.jsonl` (`$PLOG_MARKS` moves it). Every `--from` and `--to` takes `mark:<label>`; the latest mark of a name counts, and `mark:step-3` finds "step 3" too. Events files never hold marks.
 
 ### incident
 
 ```
 plog incident (<name> | --in <path>) (--since <dur> | --from <ts> --to <ts>)
-              [--before 2h] [--top 20] [-o <dir>] [--max-events 20000] [--no-mask] [--strict]
+              [--before 2h] [--top 30] [-o <dir>] [--max-events 20000] [--mask] [--strict]
 ```
 
 One report of what happened ([ADR 0025](adr/0025-watch-and-incident.md)), read from `--before` before the window to its end.
 - **`findings`:** stretches without a successful login (stats' rule), the last change before the first failure and before the recovery, error patterns that started around then, restarts, the most frequent error, IDM 5xx answers. Facts in order, never a cause; each with the command that shows its events (`see`).
-- **`timeline`** on stdout, shortened from the middle; `report.md` has it whole, with tables of logins and error patterns.
-- Error messages are read apart for the window and the time before it, so a noisy tenant can't use up the cap before the window begins; a finding says up to when they were read.
+- **`timeline`** on stdout, 30 lines: logins, restarts and changes first, instances that start one after another as one line, then new errors, those with an exception and the frequent ones first. The last line counts what is left out; `report.md` has up to 200 lines, and tables of logins and error patterns.
+- **Errors are read around the outage** ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)): the logins come first and say when it began. All errors from 5 minutes before the last good login to 10 minutes after the first failure are read, the rest of the window and the time before it as a sample spread over its time when there are too many (`--max-events` for each part). A finding says where it is a sample. A saved file is read whole.
 
 ### skill
 
@@ -305,7 +316,7 @@ plog keeps the same flags (familiar to anyone who uses frodo) and puts examples 
 | Flag | Shows | Who it's for |
 |---|---|---|
 | `-h`, `--help` | everything about **this command**: usage, description, its own options, examples (3+), output, exit codes, notes, see also | the default; enough to use the command correctly |
-| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`). The analysis commands mask what they print; `--no-mask` is their own option | when changing defaults that apply to every command |
+| `-hh`, `--help-more` | `-h` plus the **shared options**, grouped: Config (`--home`), Runtime (`-v`), Help (`-h`/`-hh`/`-hhh`, `--json`, `--version`) | when changing defaults that apply to every command |
 | `-hhh`, `--help-all` | `-hh` plus **environment variables** with their precedence (`PLOG_HOME` … "overridden by `--home`"; `PLOG_<NAME>_LOG_API_SECRET` … "used instead of the profile's value"), the full output field reference, and every example | complete reference, also what `--help --json` returns |
 
 A command that needs only a log key, only a service account, or both says so on one line (like frodo's "Deployment:" line), for example `Needs: log API key`.
@@ -368,8 +379,9 @@ EXIT CODES
 NOTES
   - There is no default window: give --since, or --from with --to. Times need a zone (Z or an
     offset).
-  - Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since
-    search carries a recent_window warning. That is expected.
+  - Events reach the API late: usually within a minute, sometimes only after 3. So a window
+    ending now may be incomplete: every --since search carries a recent_window warning. That is
+    expected.
   …
 
 SEE ALSO
@@ -387,8 +399,8 @@ More: plog search -hh (shared options), -hhh (everything), --help --json
 |---|---|
 | `sources` | every log source, what it holds, JSON or text payload, typical noise; the live list via `conn validate` |
 | `filters` | `_queryFilter` syntax that works on PAIC logs: operators, leading `/`, case-insensitive `co`, text vs JSON payloads, split large entries, examples per source |
-| `time` | `--since`, `--from/--to`, UTC, 24 h splitting, 30-day retention, 1–3 min lag |
-| `output` | the JSON summary fields one by one, file layout, masking |
+| `time` | `--since`, `--from/--to`, UTC, 24 h splitting, 30-day retention, how late events arrive |
+| `output` | the JSON summary fields one by one, file layout, plain output and `--mask` |
 | `exit-codes` | each code, when it happens, what to do |
 | `rate-limits` | 60 requests/min per environment shared by all readers, pacing, why to run one tail |
 | `config` | profile file, fields, environment-variable secrets, log key vs service account |
@@ -406,8 +418,9 @@ error: search needs a time window.
 ```
 
 Planned messages include:
-- a time without a zone, or a date alone (with the same time written in UTC);
+- a time without a zone, or a date alone (with both times of the window written in UTC; a suggested window always runs: it starts before it ends, and not in the future);
 - both `--since` and `--from/--to`, or only one of `--from`/`--to`;
+- an option given twice, which would silently drop the first one (with the lists joined: `-c a -c b` → `-c a,b`);
 - an unknown profile (with `plog conn list`);
 - an unknown source (with the tenant's list and a "did you mean");
 - a filter path without its leading `/` (with the fixed filter);
@@ -438,7 +451,7 @@ skills/plog/
 2. **Check it's the right plog:** Linux's `ppp` package has another program of that name.
 3. **Start from the question:** what happened → `incident`; what changed → `changes`; one request → `trace`; new errors → `patterns`; how many, since when → `stats`; tell me when → `watch --until`; anything else → `search`, then the same commands on the file with `--in`.
 4. **Read the summary first:** `truncated`, `covered`, `warnings`, before concluding "nothing happened".
-5. **Rules:** never print raw events (they hold tokens and personal data); filter on the tenant; share the 60 requests a minute; one watch or tail per environment; events arrive 1 to 3 minutes late; plog reads only.
+5. **Rules:** never print raw events (they hold tokens and personal data); filter on the tenant; share the 60 requests a minute; one watch or tail per environment; events arrive late (usually within a minute, sometimes only after 3); plog reads only.
 6. **Pointers** to the reference files.
 
 Tests: every command line in the skill parses with the real CLI; every command and option it names exists; the generated files and the digest are current; no tenant names, emails or keys. Before a release it is tried by hand in Claude Code and Codex, logged in progress.md.
@@ -451,7 +464,7 @@ The order is [plan.md](plan.md#milestones)'s ([ADR 0020](adr/0020-engine-feed-an
 |---|---|---|
 | M3–M5 (built) | `conn`, `token`, `search`, `tail` | correct, agent-safe basics |
 | M6 | the feed for log engines: a complete, resumable stream of the original events for standard shippers; shipping configs tested end to end; `plog ship` | log engines need every event, and tail misses some ([research](research/tail-late-events.md)) |
-| M7 (built) | `stats` (counts by time bucket × fields), `patterns` (message templates, masked); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
+| M7 (built) | `stats` (counts by time bucket × fields), `patterns` (message templates); both also on a saved file with `--in <file>` | the summary-first tier: answers without dumping raw events into the conversation |
 | M8 (built) | `trace <txid>` (one transaction across AM and IDM sources), `changes` (config, ESV and restart changes in a window, with diffs) | the "what failed / what changed and who" questions |
 | M9 (built) | `watch` (tail + rolling summary + new-pattern lines + `--until <condition>`), markers, `--backfill`, `incident` | live troubleshooting and one-command investigations |
 | M10 | the official skill | written once the commands it teaches exist |

@@ -1,3 +1,4 @@
+import { LATE } from "../core/time";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
 import {
@@ -72,7 +73,7 @@ export const trace: CommandSpec = {
   output: {
     stdout: "one JSON summary: how each journey ended, problems, and the timeline",
     files:
-      "<out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in); <out>/timeline.txt, a line for every event, masked like stdout",
+      "<out>/events.jsonl and idm-core.jsonl, the events exactly as sent (not with --in); <out>/timeline.txt, a line for every event",
     fields: [
       ...commonFields,
       { name: "root, ids", description: "the id searched for, and how many ids share it" },
@@ -81,8 +82,10 @@ export const trace: CommandSpec = {
       { name: "journeys", description: "{at, journey, result, reason} of each journey that ended" },
       {
         name: "problems",
-        description: "warnings and errors as patterns, as plog patterns has them",
+        description:
+          "up to 5 warnings and errors as patterns: those with an exception (cause) first, then the most frequent",
       },
+      { name: "more_problems", description: "how many more there are, if any" },
       { name: "timeline", description: "lines of time (UTC), source, what happened" },
       { name: "left_out", description: "how many telling lines didn't fit" },
       { name: "next", description: "commands worth running next, with the window filled in" },
@@ -94,7 +97,7 @@ export const trace: CommandSpec = {
     "The root of <id>/0/1 is <id>; of <uuid>-request-3 and <uuid>-3 it is <uuid>, which the same browser's next requests share.",
     "idm-core's text lines have no transaction field; plog finds the ones that mention the id. Their stack traces don't, so search idm-core around that time for more.",
     "A narrow window is much faster: looking through a day of idm-core for an id can take the tenant a minute or more; -c without idm-core skips that.",
-    "Nothing found usually means the window: the id must be within it, events arrive 1–3 minutes late, and the tenant keeps 30 days.",
+    `Nothing found usually means the window: the id must be within it, events arrive late (${LATE}), and the tenant keeps 30 days.`,
   ],
   seeAlso: ["plog patterns", "plog changes", "plog search", "plog help sources"],
   run: runTrace,

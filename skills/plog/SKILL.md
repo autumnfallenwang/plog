@@ -3,7 +3,7 @@ name: plog
 description: Answers questions about what happened in a PingOne Advanced Identity Cloud (PAIC, formerly ForgeRock Identity Cloud) tenant from its AM and IDM logs, with the plog command line. Use it for failed logins or journeys, errors, outages, slow or failed requests, a transaction id, config or ESV changes, restarts, and for watching logs during a test or deployment. Also for sending PAIC logs to Elasticsearch or Loki. Not for changing a tenant - plog only reads.
 metadata:
   plog-version: "0.1.0-rc.2"
-  plog-digest: "4df5a2addc3a566a"
+  plog-digest: "88901112929c234e"
 ---
 
 # plog: PAIC logs
@@ -45,11 +45,11 @@ Every command explains itself: `plog <command> -h`. Topics: `plog help sources`,
 
 ## Read the summary first
 
-- **`truncated: true`**: the run stopped early, and the newest events are the ones missing. `covered` says what was seen. Narrow the window or the filter and run it again.
+- **`truncated: true`**: the run stopped early, and the newest events are the ones missing. `covered` says what was seen. Narrow the window or the filter and run it again. In `incident` it can also mean that some errors are a sample; a finding says which.
 - **`warnings`**: `recent_window` is normal with `--since` (the last 3 minutes may be incomplete). `baseline_sampled` means that the time before was too busy to read whole: call a pattern new only with that caveat. `retention`, `field_filter_split` and `text_filter_json` can mean that events were missed: read their message.
 - **`events: 0`** means "nothing happened" only when nothing was truncated, no warning applies, and the source and filter are right. Check with a wider filter once.
 - **`next`** lists commands worth running next.
-- Exit codes: 0 done (also when truncated), 2 fix the command as the error shows, 3 the tenant refused the key, 4 the tenant kept failing.
+- Exit codes: 0 done (also when truncated), 1 `watch --until` ran out of time, or something unexpected, 2 fix the command as the error shows, 3 the tenant refused the key, 4 the tenant kept failing.
 
 ## Ask the file, not the tenant again
 
@@ -72,18 +72,19 @@ plog mark after-login
 plog incident dev --from mark:before-login --to mark:after-login
 ```
 
-Events arrive 1 to 3 minutes late: wait 3 minutes after the test before you ask about its end.
+Events arrive late (usually within a minute, sometimes only after 3): wait 3 minutes after the test before you ask about its end.
 
 ## Rules
 
-1. **Never print raw events** into the conversation: no `cat` or `head` on `events.jsonl`, no `--no-mask`. Events hold tokens, names and email addresses, and there can be thousands a minute. plog masks what it prints itself. When no plog command answers the question, a script may read the file, but it prints counts, times or single fields, never whole events.
+1. **Never print raw events** into the conversation: no `cat` or `head` on `events.jsonl`. Events hold tokens, names and email addresses, and there can be thousands a minute. When no plog command answers the question, a script may read the file, but it prints counts, times or single fields, never whole events.
 2. **Never print a token or secret.** `plog token get` prints a live access token: use it only inside a command, `$(plog token get dev)`.
-3. **Keep log events out of git.** `./plog-out/` ignores itself. If you pick another folder with `-o` inside a repository, make sure git ignores it before you commit anything.
-4. **Filter on the tenant** with `--level`, `-q` and `--txid`, and keep the window as short as the question allows. `idm-core` and a debug-level `am-core` can log thousands of lines a second.
-5. **Expect minutes, not seconds, for long windows.** A request brings 1,000 events at most, and `changes` or `incident` over several days take 1 to 5 minutes: give the command a timeout of 10 minutes, or run it in the background. Add `--max-events 20000` when you don't know how busy a source is.
-6. **Share the rate limit.** Everyone who reads an environment shares 60 requests a minute. One `watch` or `tail` per environment; others follow its file with `plog watch --in <file>`. Don't run several plog commands at once against the same environment.
-7. **Give times a zone.** `--since 2h`, or `--from` and `--to` with `Z` or an offset. When a user names a local time, convert it and say which time you used.
-8. **Report what you saw.** Name the window, the sources and whether the result was complete. An order of events is not a cause: say what is a fact and what you conclude from it.
+3. **plog's output is plain,** as the tenant logged it. Add `--mask` when the user asks for it, or when the output will be passed on (a ticket, a chat, a report): it hides tokens, passwords, cookies and emails. Read what it left before you share it.
+4. **Keep log events out of git.** `./plog-out/` ignores itself. If you pick another folder with `-o` inside a repository, make sure git ignores it before you commit anything.
+5. **Filter on the tenant** with `--level`, `-q` and `--txid`, and keep the window as short as the question allows. `idm-core` and a debug-level `am-core` can log thousands of lines a second.
+6. **Expect minutes, not seconds, for long windows.** A request brings 1,000 events at most, and `changes` or `incident` over several days take 1 to 5 minutes: give the command a timeout of 10 minutes, or run it in the background. Add `--max-events 20000` when you don't know how busy a source is.
+7. **Share the rate limit.** Everyone who reads an environment shares 60 requests a minute. One `watch` or `tail` per environment; others follow its file with `plog watch --in <file>`. Don't run several plog commands at once against the same environment.
+8. **Give times a zone.** `--since 2h`, or `--from` and `--to` with `Z` or an offset. When a user names a local time, convert it and say which time you used.
+9. **Report what you saw.** Name the window, the sources and whether the result was complete. An order of events is not a cause: say what is a fact and what you conclude from it.
 
 ## Read when needed
 

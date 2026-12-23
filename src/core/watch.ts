@@ -71,6 +71,48 @@ export interface WatchLine {
   at: number;
   kind: Kind;
   text: string;
+  /** For NEW: the message carries an exception. */
+  cause?: boolean;
+}
+
+/** NEW lines on stdout in a minute: an agent may wake on each of them (ADR 0025). */
+const NEW_A_MINUTE = 5;
+
+/**
+ * Keeps a storm of new patterns off stdout: the first ones of a minute, those with an exception
+ * before the others, then one line that counts the rest. The caller's file gets every line.
+ */
+export class NewLimit {
+  private since = Number.NEGATIVE_INFINITY;
+  private shown = 0;
+  private held = 0;
+
+  constructor(private readonly where: string) {}
+
+  /** The lines of a round to print now. */
+  pick(lines: readonly WatchLine[], now: number): WatchLine[] {
+    const rest = now - this.since >= MINUTE_MS ? this.rest(now) : [];
+    const fresh = lines.filter((l) => l.kind === "NEW");
+    if (fresh.length === 0) return [...rest, ...lines];
+    if (this.shown + this.held === 0) this.since = now;
+    const room = Math.max(0, NEW_A_MINUTE - this.shown);
+    const kept = new Set(
+      [...fresh].sort((a, b) => Number(b.cause ?? false) - Number(a.cause ?? false)).slice(0, room),
+    );
+    this.shown += kept.size;
+    this.held += fresh.length - kept.size;
+    return [...rest, ...lines.filter((l) => l.kind !== "NEW" || kept.has(l))];
+  }
+
+  /** Ends the minute: a line for the patterns that got none. */
+  rest(now: number): WatchLine[] {
+    const { held, since } = this;
+    this.shown = 0;
+    this.held = 0;
+    if (held === 0) return [];
+    const text = `${held} more new pattern${held === 1 ? "" : "s"} since ${time(since)}, in ${this.where}`;
+    return [{ at: now, kind: "NEW", text }];
+  }
 }
 
 interface Counts {
@@ -308,6 +350,7 @@ export class Watcher {
       this.lines.push({
         at: t,
         kind: "NEW",
+        cause: cause !== undefined,
         text: `${r.source} ${r.level ? `${r.level} ` : ""}${who}${clip(words, 220)}${clip(why, 160)}${id}`,
       });
     }

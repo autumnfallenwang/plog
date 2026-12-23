@@ -5,7 +5,7 @@ import type { Io } from "../core/io";
 import { type LogApiTarget, type LogEvent, PAGE_SIZE, readLogs } from "../core/logapi";
 import { isNoise, type Noise } from "../core/noise";
 import { isFragment } from "../core/split";
-import { DAY_MS, LAG_MS, MINUTE_MS, utc, type Window } from "../core/time";
+import { DAY_MS, LAG_MS, LATE, MINUTE_MS, splitWindow, utc, type Window } from "../core/time";
 import type { EventFile } from "./log-run";
 
 /** What a look back to compare with reads at most (ADR 0025, ADR 0029). */
@@ -38,6 +38,8 @@ export interface FetchSink {
 
 export interface Fetched {
   events: number;
+  /** Events the tenant sent again at the start of a page, left out (ADR 0033). */
+  repeats: number;
   noise: number;
   fragments: number;
   pages: number;
@@ -46,8 +48,10 @@ export interface Fetched {
   last?: string;
   /** Where `leave` stopped it: everything before was read. */
   leftAt?: Date;
-  /** Only a part was read, spread over the time (fetchSpread). */
+  /** Only a part was read, spread over the time (fetchSpread, fetchAround). */
   sampled?: boolean;
+  /** fetchAround: not even the spans asked for in full were read whole. */
+  focusSampled?: boolean;
   /** Why it stopped early; missing when it read everything. */
   reason?: string;
   /** The API error behind `reason`, to be thrown once the summary is printed. */
@@ -60,8 +64,10 @@ export async function fetchEvents(
   plan: FetchPlan,
   sink: FetchSink,
 ): Promise<Fetched> {
-  const r: Fetched = { events: 0, noise: 0, fragments: 0, pages: 0 };
+  const r: Fetched = nothing();
   let lastProgress = io.now().getTime();
+  /** The last event of the page before: the tenant starts the next page with it (ADR 0033). */
+  let edge: string | undefined;
   for (const [i, part] of plan.parts.entries()) {
     let cookie: string | null = null;
     do {
@@ -86,6 +92,10 @@ export async function fetchEvents(
       const noiseLines: string[] = [];
       for (const [n, event] of page.events.entries()) {
         const line = page.lines[n] as string;
+        if (n === 0 && line === edge) {
+          r.repeats++;
+          continue;
+        }
         if (sink.noise && isNoise(event, sink.noise.list)) {
           noiseLines.push(line);
           r.noise++;
@@ -107,6 +117,7 @@ export async function fetchEvents(
       sink.file?.write(lines);
       sink.noise?.file?.write(noiseLines);
       cookie = page.cookie;
+      edge = page.lines.at(-1) ?? edge;
       if (target.verbose) {
         io.err(`  page ${r.pages}: ${page.events.length} events, ${r.events} written\n`);
       }
@@ -137,6 +148,19 @@ export async function fetchEvents(
   return r;
 }
 
+const nothing = (): Fetched => ({ events: 0, repeats: 0, noise: 0, fragments: 0, pages: 0 });
+
+/** Counts a later read of the same run in. */
+function add(r: Fetched, s: Fetched): void {
+  r.events += s.events;
+  r.repeats += s.repeats;
+  r.noise += s.noise;
+  r.fragments += s.fragments;
+  r.pages += s.pages;
+  r.first ??= s.first;
+  r.last = s.last ?? r.last;
+}
+
 /**
  * At most `maxEvents` events that stand for the whole time (ADR 0029): all of them when they fit.
  * Once the pace so far says they won't, the time left is cut into equal parts, one for each page
@@ -160,7 +184,7 @@ export async function fetchSpread(
   const parts = Math.ceil((most - r.events) / PAGE_SIZE);
   if (parts > 0) {
     io.err(
-      `too many events before the window to read them all: taking up to ${PAGE_SIZE.toLocaleString("en-US")} from each of ${parts} parts of it\n`,
+      `too many events from ${utc(new Date(start))} to ${utc(new Date(end))} to read them all: taking up to ${PAGE_SIZE.toLocaleString("en-US")} from each of ${parts} parts of the time left\n`,
     );
   }
   const edge = (i: number) => (i === parts ? end : Math.floor(at + (i * (end - at)) / parts));
@@ -180,16 +204,75 @@ export async function fetchSpread(
       },
       sink,
     );
-    r.events += s.events;
-    r.noise += s.noise;
-    r.fragments += s.fragments;
-    r.pages += s.pages;
-    r.first ??= s.first;
-    r.last = s.last ?? r.last;
+    add(r, s);
     if (s.failure) return { ...r, sampled: true, reason: s.reason, failure: s.failure };
     if (s.reason !== undefined || to < edge(i + 1)) r.sampled = true;
   }
   return r;
+}
+
+/** Which part of a window matters most, and how many events to read at most (ADR 0033). */
+export interface Around {
+  /** Read whole, up to `whole` events together. */
+  focus: readonly Window[];
+  whole: number;
+  /** The rest of the window: at most this many, spread over it. */
+  rest: number;
+}
+
+/** A window with some spans of it read whole and the rest as a sample, oldest first. */
+export async function fetchAround(
+  io: Io,
+  target: LogApiTarget,
+  plan: FetchPlan,
+  around: Around,
+  sink: FetchSink,
+): Promise<Fetched> {
+  const [first, last] = [plan.parts[0], plan.parts.at(-1)];
+  const r = nothing();
+  if (!first || !last) return r;
+  const pieces = cut({ from: first.from, to: last.to }, around.focus);
+  const length = (w: Window) => w.to.getTime() - w.from.getTime();
+  const all = (focus: boolean) =>
+    pieces.filter((p) => p.focus === focus).reduce((n, p) => n + length(p), 0);
+  const [inFocus, outside] = [all(true), all(false)];
+  for (const p of pieces) {
+    const share = p.focus
+      ? (around.whole * length(p)) / inFocus
+      : (around.rest * length(p)) / outside;
+    // One page would only show the start of a short piece.
+    const least = Math.min(3 * PAGE_SIZE, p.focus ? around.whole : around.rest);
+    const s = await fetchSpread(
+      io,
+      target,
+      { ...plan, parts: splitWindow(p), maxEvents: Math.max(least, Math.round(share)) },
+      sink,
+    );
+    add(r, s);
+    if (s.sampled || (s.reason !== undefined && !s.failure)) {
+      if (p.focus) r.focusSampled = true;
+      else r.sampled = true;
+    }
+    if (s.failure) return { ...r, reason: s.reason, failure: s.failure };
+  }
+  return r;
+}
+
+/** A window in pieces, oldest first: the spans of `focus` that are in it, and what is between. */
+function cut(w: Window, focus: readonly Window[]): Array<Window & { focus: boolean }> {
+  const out: Array<Window & { focus: boolean }> = [];
+  let at = w.from.getTime();
+  const end = w.to.getTime();
+  const add = (to: number, inFocus: boolean) => {
+    if (to > at) out.push({ from: new Date(at), to: new Date(to), focus: inFocus });
+    at = Math.max(at, to);
+  };
+  for (const f of [...focus].sort((a, b) => a.from.getTime() - b.from.getTime())) {
+    add(Math.min(f.from.getTime(), end), false);
+    add(Math.min(f.to.getTime(), end), true);
+  }
+  add(end, false);
+  return out;
 }
 
 /** A 500 on the first page of a search with -q is most often a filter the tenant can't parse. */
@@ -244,7 +327,7 @@ export function windowWarnings(f: WarningFacts): Warning[] {
     const from = new Date(Math.max(f.window.from.getTime(), fresh));
     warnings.push({
       code: "recent_window",
-      message: `events reach the API 1–3 minutes late, so ${utc(from)} to ${utc(f.window.to)} may be incomplete; expected on a --since search`,
+      message: `events reach the API late (${LATE}), so ${utc(from)} to ${utc(f.window.to)} may be incomplete; expected on a --since search`,
       span: { from: utc(from), to: utc(f.window.to) },
     });
   }

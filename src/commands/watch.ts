@@ -1,7 +1,8 @@
 import { ExitCode } from "../core/exit";
+import { LATE } from "../core/time";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
-import { optionalConn } from "./analysis-options";
+import { maskOption, optionalConn } from "./analysis-options";
 import { runWatch } from "./watch-actions";
 
 export const watch: CommandSpec = {
@@ -12,7 +13,7 @@ export const watch: CommandSpec = {
   description:
     "For watching a test, a deployment or a restart without reading its log lines. Asks the tenant only for what it reports, prints a line when something happens, and with --until ends as soon as a condition is met. The events themselves go to a file.",
   usage:
-    "plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill]",
+    "plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill] [--mask]",
   needs: "log API key (nothing with --in)",
   args: [optionalConn],
   options: [
@@ -90,12 +91,7 @@ export const watch: CommandSpec = {
       type: "path",
       default: "./plog-out/<conn>-watch-<UTC time>/",
     },
-    {
-      flags: "--no-mask",
-      description:
-        "Print values as they are. By default emails, tokens and credentials are masked in the lines; events.jsonl always holds the original events.",
-      type: "boolean",
-    },
+    maskOption,
   ],
   env: [logSecretEnv],
   examples: [
@@ -126,7 +122,7 @@ export const watch: CommandSpec = {
     stdout:
       "one line per thing that happened, as it happens: <UTC time> <KIND> <text>. The JSON summary goes to stderr when it ends",
     files:
-      "<out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, the lines; watch.json, the summary; late.jsonl with --backfill",
+      "<out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, every line, also the NEW ones stdout only counts; watch.json, the summary; late.jsonl with --backfill",
     fields: [
       { name: "command, conn or in, sources", description: "what was watched" },
       { name: "filters", description: "{query, level}: query is the whole filter used" },
@@ -140,7 +136,7 @@ export const watch: CommandSpec = {
       {
         name: "counts",
         description:
-          "{logins, errors, warnings, new_patterns, idm_5xx, changes, other}: logins by result, errors by source",
+          "{logins, errors, warnings, new_patterns, idm_5xx, changes, other}: logins by result, errors by source. A wrong password counts as a FAILED login only when the journey ends there",
       },
       {
         name: "logins_failing",
@@ -171,10 +167,10 @@ export const watch: CommandSpec = {
     [ExitCode.Api, "gave up after repeated API errors (events so far are in the file)"],
   ],
   notes: [
-    "KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before; CHANGE a config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for 10 minutes while others fail, and when it works again; GAP events may be missing; LATE what --backfill added; UNTIL or END the last line.",
+    "KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before (at most 5 a minute, those with an exception first, then a line that counts the others; watch.txt has all of them); CHANGE a config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for 10 minutes while others fail, and when it works again; GAP events may be missing; LATE what --backfill added; UNTIL or END the last line.",
     'CONDITIONS: restart ready (the first IDM and the first AM instance are up, after the last request to restart if one is seen); no <what> for <time>; <what>><n> or >=<n>, with /<time> for a rate; text "<words>" (in a message or an exception, any case). <what> is SUCCESSFUL or FAILED (logins), errors, warnings, new, 5xx (IDM\'s answers) or changes.',
     "Unless -q or --level all, the tenant is asked only for: messages of --level and worse, completed journeys, IDM 5xx answers, config changes, environment writes and restarts. events.jsonl holds those, not every event: plog tail records everything.",
-    "Events arrive 20–40 s after they happen, so no <what> for <time> is judged a minute late.",
+    `Events arrive late (${LATE}), so no <what> for <time> is judged a minute late. A login that comes later still can end the wait too early.`,
     "A journey saved without a difference gets no CHANGE line. AM records journey saves as dsameuser; plog changes finds the person.",
     "It polls every 5 s, 12 of the 60 requests a minute every reader shares. If another plog tail or watch runs on the same profile, a warning names its file.",
   ],

@@ -174,7 +174,7 @@ describe("tail", () => {
     expect(r.json.total).toBe(3);
   });
 
-  it("--echo prints events masked; --no-mask as sent; the file is never masked", async () => {
+  it("--echo prints events as sent, masked with --mask; the file is never masked", async () => {
     await addDev();
     const secret: FakeEvent = {
       ...amAccess("2026-12-21T17:59:58Z"),
@@ -183,7 +183,8 @@ describe("tail", () => {
         http: { request: { headers: { authorization: ["Bearer abcdefghijklmnop"] } } },
       },
     };
-    const masked = await h.plog(["tail", "dev", "-c", "am-access", "--duration", "1s", "--echo"], {
+    const argv = ["tail", "dev", "-c", "am-access", "--duration", "1s", "--echo"];
+    const masked = await h.plog([...argv, "--mask"], {
       tenant: fakeTenant({ tail: [[secret]] }),
       io: clock(),
     });
@@ -194,20 +195,31 @@ describe("tail", () => {
     expect(masked.out.trimEnd().split("\n")).toHaveLength(1);
     const file = readFileSync(join(h.home, JSON.parse(masked.err).file), "utf8");
     expect(file).toContain("pat@example.com");
-    const raw = await h.plog(
-      ["tail", "dev", "-c", "am-access", "--duration", "1s", "--echo", "--no-mask"],
-      {
-        tenant: fakeTenant({ tail: [[secret]] }),
-        io: clock(),
-      },
-    );
+    const raw = await h.plog(argv, { tenant: fakeTenant({ tail: [[secret]] }), io: clock() });
     expect(raw.out).toBe(`${JSON.stringify(secret)}\n`);
   });
 
-  it("refuses --no-mask without --echo", async () => {
-    const r = await h.plog(["tail", "dev", "-c", "am-core", "--no-mask"]);
+  it("refuses --mask without --echo", async () => {
+    const r = await h.plog(["tail", "dev", "-c", "am-core", "--mask"]);
     expect(r.code).toBe(2);
-    expect(r.err).toContain("try:  plog tail dev -c am-core --echo --no-mask");
+    expect(r.err).toContain("try:  plog tail dev -c am-core --echo --mask");
+  });
+
+  it("says how many events are from before it started, and that some of those are missing", async () => {
+    await addDev();
+    const at = (s: number) => new Date(Date.parse(TEST_NOW) + s * 1000).toISOString();
+    const first = [-28, -11, -3, 1].map((s) => amCore(at(s), "INFO"));
+    const run = (tail: FakeEvent[][]) =>
+      h.plog(["tail", "dev", "-c", "am-core", "--duration", "6s"], {
+        tenant: fakeTenant({ tail }),
+        io: clock(),
+      });
+    const r = await run([first, [amCore(at(4), "INFO")]]);
+    expect(r.json).toMatchObject({
+      total: 5,
+      before_start: { events: 3, from: at(-28), complete: false },
+    });
+    expect((await run([[amCore(at(1), "INFO")]])).json.before_start).toBeNull();
   });
 
   it("--split-noise moves the noise list's loggers to <file>.noise.jsonl", async () => {

@@ -81,7 +81,7 @@ export const stats: CommandSpec = {
   output: {
     stdout: "one JSON summary: groups, buckets, anomalies, next (a screen at most)",
     files:
-      "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket, masked like stdout",
+      "<out>/events.jsonl, the events exactly as sent (not with --in); <out>/stats.json, every group and bucket",
     fields: [
       ...commonFields,
       { name: "group, by", description: "the fields counted by, and the bucket length" },
@@ -108,6 +108,7 @@ export const stats: CommandSpec = {
   notes: [
     "no_good_result: 10 minutes or more without a SUCCESSFUL (or the preset's good value) while at least 3 other results came, more in a row than the window's own success rate explains. Service accounts are left out of the logins preset, so they can't hide an outage.",
     "spike: a bucket with 10 or more, at least 4 times its group's median and 3 times the busiest tenth of the others. silence: buckets without events where there usually are 5 or more. Both need 6 whole buckets.",
+    "A wrong password counts as a FAILED login only when the journey ends there; most journeys let the person try again first.",
     "An event without a field counts as (none).",
     "With --in, plog applies -c, -q, --level and the window itself, with the tenant's rules.",
   ],

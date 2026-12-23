@@ -136,6 +136,7 @@ export async function runSearch(ctx: RunContext): Promise<ExitCode> {
       split_noise: o.splitNoise === true,
     },
     events,
+    repeats_skipped: got.repeats,
     noise: noiseFile ? { events: got.noise, file: noiseFile.shown } : null,
     pages,
     requests: stats.requests,

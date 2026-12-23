@@ -65,7 +65,10 @@
   $env:Path = "$dir;$env:Path"
   $first = Get-Command plog -ErrorAction SilentlyContinue
   if ($first -and $first.Source -ne $exe) {
-    Write-Host "Careful: 'plog' runs $($first.Source), another program with the same name."
+    $found = try { & $first.Source --version 2>$null | Select-Object -First 1 } catch { '' }
+    $what = if ("$found" -match '^\d+\.\d+\.\d+(-[a-z]+\.\d+)?$') { "plog $found, installed another way (npm?)" }
+      else { 'another program with the same name' }
+    Write-Host "Careful: 'plog' runs $($first.Source): $what."
   }
   Write-Host ''
   Write-Host 'Next, in the project where your agent works: plog skill install'

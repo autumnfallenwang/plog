@@ -5,6 +5,8 @@ fields to group by. Use one with plog stats <conn> --preset <name>; -q adds to i
 -c or --group replace its sources or fields.
 
   logins       journeys completed, by result. Counts AM-TREE-LOGIN-COMPLETED: people's logins.
+               A wrong password counts as FAILED only when the journey ends there; most let the
+               person try again first.
                AM-LOGIN-COMPLETED would mostly count service accounts and agents, which keep
                succeeding while nobody can log in. By journey: --group result,entries/info/treeName
   idm-traffic  IDM's REST calls, by method and status. Scheduled tasks, most of idm-access, are

@@ -32,7 +32,7 @@ Every command also takes `--home <dir>`, `-v, --verbose`, `-h, --help`, `--help-
 
 ## plog conn add
 
-A profile holds the tenant URL and a log API key, a service account, or both. search and tail need the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.
+A profile holds the tenant URL and a log API key, a service account, or both. Every command that reads logs needs the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.
 
 ```sh
 plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id> (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>] [--no-validate]
@@ -49,7 +49,7 @@ plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secr
 - `--no-validate`: Save without checking the credentials against the tenant.
 
 ```sh
-# A profile with a log API key: enough for search and tail
+# A profile with a log API key: enough for every command that reads logs
 plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
 # A profile with a service account too, for plog token
 plog conn add prod --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret> --sa-id <sa-id> --sa-jwk-file ./sa-key.json
@@ -298,7 +298,7 @@ plog search dev -c idm-core --since 1h -q '/payload co "SEVERE"'
 Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.
 
 ```sh
-plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]]
+plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--mask]]
 ```
 
 - `-c, --source <list>`: Log sources, comma-separated (see: plog help sources). Checked against the tenant's own list. Required.
@@ -306,16 +306,16 @@ plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.j
 - `--level <name>`: Keep this level and the more severe ones: warn keeps warnings and errors. One of error, warn, info, debug, all. Default: all.
 - `-o, --out <file>`: The JSONL file to write. Default: ./plog-out/<conn>-tail-<UTC time>.jsonl.
 - `--duration <dur>`: Stop after this long: 10m, 2h. Default: until Ctrl-C.
-- `--echo`: Print the events on stdout as they arrive (masked unless --no-mask); the summary then goes to stderr.
+- `--echo`: Print the events on stdout as they arrive (as sent, or masked with --mask); the summary then goes to stderr.
 - `--split-noise`: Move events from the noise list's loggers into noise.jsonl beside the events file (<out>.noise.jsonl). Off by default: every event is kept as returned.
 - `--backfill`: When it stops, wait until late events have arrived (3 minutes), search the same span once more and write what tail missed to <out>.late.jsonl. Costs a request for each 1,000 stored events.
-- `--no-mask`: With --echo: show tokens, JWTs, emails and Authorization values unmasked. The file always keeps events as returned.
+- `--mask`: With --echo: hide tokens, passwords, cookies and emails in what is printed. By default the events are printed as the tenant sent them; the file always has them so.
 
 ```sh
 # Record two sources during a 20-minute test (run it in the background)
 plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m
-# Errors as they happen, for a person watching (masked)
-plog tail dev -c am-core --level error --echo
+# Errors as they happen, for a person watching, tokens and emails hidden
+plog tail dev -c am-core --level error --echo --mask
 # Only one journey's authentication events
 plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq "Login"' --duration 10m
 ```
@@ -325,7 +325,7 @@ plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq "Login"
 For watching a test, a deployment or a restart without reading its log lines. Asks the tenant only for what it reports, prints a line when something happens, and with --until ends as soon as a condition is met. The events themselves go to a file.
 
 ```sh
-plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill]
+plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>] [-q <filter>] [--level <name>] [--every <dur>] [--backfill] [--mask]
 ```
 
 - `--until <condition>`: End with exit 0 once this is met: "restart ready", "no SUCCESSFUL for 10m", "FAILED>5/1m", "errors>0", 'text "Connection refused"'; join several with or (see NOTES). Default: none: until --duration or Ctrl-C.
@@ -339,7 +339,7 @@ plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <
 - `--no-baseline`: Don't: every pattern is new the first time it is seen.
 - `--backfill`: When it ends, wait until late events have arrived (3 minutes), search the same span once more, write what tail missed to late.jsonl and count it in.
 - `-o, --out <dir>`: Folder for events.jsonl, watch.txt and watch.json. Default: ./plog-out/<conn>-watch-<UTC time>/.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in the lines; events.jsonl always holds the original events.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 
 ```sh
 # Wait for a restart to finish, then go on (exit 1 after 30 minutes without it)
@@ -443,7 +443,7 @@ plog stats (<conn> | --in <path>) (--preset <name> | -c <source[,source]>) (--si
 - `--level <name>`: Keep this level and the more severe ones: warn keeps warnings and errors. One of error, warn, info, debug, all. Default: all.
 - `-o, --out <dir>`: Folder for events.jsonl and stats.json. Default: ./plog-out/<conn>-stats-<UTC time>/.
 - `--max-events <n>`: Stop after n events; the summary then says "truncated". Default: no cap.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 - `--strict`: Exit 5 instead of 0 when the result is truncated.
 
 ```sh
@@ -476,7 +476,7 @@ plog patterns (<conn> -c <source[,source]> | --in <path>) (--since <dur> | --fro
 - `--level <name>`: Keep this level and the more severe ones: warn keeps warnings and errors. One of error, warn, info, debug, all. Default: all.
 - `-o, --out <dir>`: Folder for events.jsonl and patterns.json. Default: ./plog-out/<conn>-patterns-<UTC time>/.
 - `--max-events <n>`: Stop after n events; the summary then says "truncated". Default: no cap.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 - `--strict`: Exit 5 instead of 0 when the result is truncated.
 
 ```sh
@@ -505,7 +505,7 @@ plog trace (<conn> | --in <path>) <txid> (--since <dur> | --from <ts> --to <ts>)
 - `--top <n>`: Lines of the timeline to show; timeline.txt has every line. Default: 40.
 - `-o, --out <dir>`: Folder for events.jsonl, idm-core.jsonl and timeline.txt. Default: ./plog-out/<conn>-trace-<UTC time>/.
 - `--max-events <n>`: Stop after n events; the summary then says "truncated". Default: no cap.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 - `--strict`: Exit 5 instead of 0 when the result is truncated.
 
 ```sh
@@ -537,7 +537,7 @@ plog changes (<conn> | --in <path>) (--since <dur> | --from <ts> --to <ts>) [--t
 - `--top <n>`: Changes to show, the latest ones; changes.json has all of them. Default: 20.
 - `-o, --out <dir>`: Folder for events.jsonl, idm-ready.jsonl and changes.json. Default: ./plog-out/<conn>-changes-<UTC time>/.
 - `--max-events <n>`: Stop after n events; the summary then says "truncated". Default: no cap.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 - `--strict`: Exit 5 instead of 0 when the result is truncated.
 
 ```sh
@@ -562,10 +562,10 @@ plog incident (<conn> | --in <path>) (--since <dur> | --from <ts> --to <ts>) [--
 - `--from <ts>`: Window start, ISO 8601 with a zone: 2026-12-16T11:05:00Z. Required with --to, unless --since.
 - `--to <ts>`: Window end, the same format; at most a minute in the future. Required with --from, unless --since.
 - `--before <dur>`: Also read this much before the window: changes that came first, and errors that were already there. Default: 2h.
-- `--top <n>`: Timeline lines to print, from both ends; report.md has up to 200. Default: 20.
+- `--top <n>`: Timeline lines to print: logins, restarts and changes first, then new errors, those with an exception and the frequent ones first. report.md has up to 200. Default: 30.
 - `-o, --out <dir>`: Folder for report.md and the events. Default: ./plog-out/<conn>-incident-<UTC time>/.
-- `--max-events <n>`: Stop each of the reads (logins, AM errors, IDM errors, 5xx, changes) after n events; the summary then says "truncated", and a finding says up to when. Default: 20000.
-- `--no-mask`: Print values as they are. By default emails, tokens and credentials are masked in what is printed; files always hold the original events.
+- `--max-events <n>`: Read at most n events of each kind (logins, AM errors, IDM errors, 5xx, changes). Of too many errors, those around the start of an outage are read whole and the others as a sample; the summary then says "truncated", and a finding what is a sample. Default: 20000.
+- `--mask`: Hide tokens, passwords, cookies and emails in what is printed and in the reports. By default values are shown as the tenant sent them; the events files always are.
 - `--strict`: Exit 5 instead of 0 when the result is truncated.
 
 ```sh

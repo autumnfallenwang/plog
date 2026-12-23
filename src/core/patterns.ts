@@ -199,6 +199,11 @@ export function causeOf(p: Pattern): string | undefined {
   return best;
 }
 
+/** Those with an exception first, then the frequent ones: what a person would look at first. */
+export function byWeight(a: Pattern, b: Pattern): number {
+  return Number(b.causes.size > 0) - Number(a.causes.size > 0) || b.count - a.count;
+}
+
 const MAX_PATTERNS = 5000;
 const MAX_CAUSES = 20;
 

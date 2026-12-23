@@ -2,7 +2,15 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_NOISE } from "../../src/core/noise";
-import { amAccess, amCore, envAccess, fragment, idmCore, series } from "../fixtures/logs";
+import {
+  amAccess,
+  amCore,
+  envAccess,
+  type FakeEvent,
+  fragment,
+  idmCore,
+  series,
+} from "../fixtures/logs";
 import { fakeTenant, LOG_KEY_ID, LOG_SECRET, PLATFORM } from "../fixtures/tenant";
 import { slashes } from "../helpers";
 import { useHarness } from "./harness";
@@ -228,11 +236,41 @@ describe("search: results (ADR 0009; pctl traps 2 and 5)", () => {
     await addDev();
     const tenant = fakeTenant({ events: series(5, (t) => amCore(t, "INFO")), pageSize: 2 });
     const r = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h"], { tenant });
-    expect(r.json).toMatchObject({ events: 5, pages: 3, requests: 3, truncated: false });
+    expect(r.json).toMatchObject({ events: 5, pages: 4, requests: 4, truncated: false });
     const params = logRequests(tenant);
     expect(params[0]?.get("_pagedResultsCookie")).toBeNull();
     expect(params[1]?.get("_pagedResultsCookie")).toBeTruthy();
     expect(params[0]?.get("_pageSize")).toBe("1000");
+  });
+
+  it("writes the event a tenant repeats between two pages once, and counts it (ADR 0033)", async () => {
+    await addDev();
+    const events = series(7, (t) => amCore(t, "INFO"));
+    const r = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h"], {
+      tenant: fakeTenant({ events, pageSize: 3 }),
+    });
+    expect(r.json).toMatchObject({ events: 7, pages: 3, repeats_skipped: 2 });
+    expect(lines(r.json.file)).toEqual(events.map((e) => JSON.stringify(e)));
+  });
+
+  it("keeps equal events that aren't a page's repeat: in the original data they are two", async () => {
+    await addDev();
+    const [a, b, c] = series(3, (t) => amCore(t, "INFO")) as [FakeEvent, FakeEvent, FakeEvent];
+    const inside = [a, a, b, c];
+    const one = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h"], {
+      tenant: fakeTenant({ events: inside }),
+    });
+    expect(one.json).toMatchObject({ events: 4, repeats_skipped: 0 });
+    // Two equal events, the second of them the page's last: the next page repeats only that one.
+    const edge = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h"], {
+      tenant: fakeTenant({ events: inside, pageSize: 2 }),
+    });
+    expect(edge.json).toMatchObject({ events: 4, repeats_skipped: 2 });
+    // The repeat, and right after it an equal event of its own: only the repeat goes.
+    const after = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h"], {
+      tenant: fakeTenant({ events: [a, b, b, c], pageSize: 2 }),
+    });
+    expect(after.json).toMatchObject({ events: 4, repeats_skipped: 2 });
   });
 
   it("has no silent page cap: --max-events stops it and says truncated, with what it covered", async () => {
@@ -625,6 +663,7 @@ describe("search: the shared rate limit", () => {
       events: series(4, (t) => amCore(t, "INFO")),
       pageSize: 2,
       remaining: 10,
+      repeatsAtEdges: false,
     });
     const r = await h.plog(["search", "dev", "-c", "am-core", "--since", "1h", "-v"], { tenant });
     expect(r.json).toMatchObject({ events: 4, rate_limit_waits: 2 });

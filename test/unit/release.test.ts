@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { changelogPart, checkRelease, npmTag, SYSTEMS } from "../../scripts/release";
+import { changelogPart, checkRelease, npmTag, releaseNotes, SYSTEMS } from "../../scripts/release";
 import { VERSION } from "../../src/version";
 
 const REPO = join(import.meta.dirname, "..", "..");
@@ -43,6 +43,16 @@ describe("what may be released (ADR 0030)", () => {
   it("never moves npm's latest to a pre-release", () => {
     expect(npmTag("0.1.0")).toBe("latest");
     expect(npmTag("0.1.0-rc.1")).toBe("next");
+  });
+
+  it("starts the release page with commands that install this very version", () => {
+    const test = releaseNotes("0.2.0-rc.1", LOG);
+    expect(test).toMatch(/^A test version of 0\.2\.0\./);
+    expect(test).toContain("npm i -g @autumnfallenwang/plog@0.2.0-rc.1\n");
+    expect(test).toContain("releases/download/v0.2.0-rc.1/install.sh | sh");
+    expect(test).toContain("releases/download/v0.2.0-rc.1/install.ps1 | iex");
+    expect(test.trimEnd()).toMatch(/- New\.$/);
+    expect(releaseNotes("0.1.0", LOG)).not.toContain("test version");
   });
 
   it("the changelog knows the version we are at", () => {

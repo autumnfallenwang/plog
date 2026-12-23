@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** every command below works; the first release, 0.1.0, is being prepared ([the plan](docs/plan.md), [progress](docs/progress.md)). Until it is out there are test versions: `npm i -g @autumnfallenwang/plog@next`, or build plog from source ([Develop](#develop)).
+**Status:** every command below works. Test versions of the first release, 0.1.0, are out: `npm i -g @autumnfallenwang/plog@next`, or a program from the [releases page](https://github.com/autumnfallenwang/plog/releases) ([the plan](docs/plan.md), [progress](docs/progress.md)). The commands under [Install](#install) work from 0.1.0 on.
 
 ## Why
 
@@ -64,7 +64,7 @@ irm https://github.com/autumnfallenwang/plog/releases/latest/download/install.ps
 
 The scripts check the download against the release's checksums and need no administrator. Set `PLOG_INSTALL_DIR` for another folder. Everything is also on the [releases page](https://github.com/autumnfallenwang/plog/releases) to download by hand. To update, install again the same way, then run `plog skill install` where you use the skill.
 
-- **Is it this plog?** `plog --version` prints a version such as `0.1.0`. Some Linux systems have another `plog`, the log viewer of the `ppp` package; the folder that comes first in `PATH` wins. The install script tells you when that is the other one.
+- **Is it this plog?** `plog --version` prints a version such as `0.1.0`. Some Linux systems have another `plog`, the log viewer of the `ppp` package; the folder that comes first in `PATH` wins. The install script tells you when that is the other one. If the other one still answers right after installing, the shell remembers where it was: open a new terminal, or run `rehash` (zsh) or `hash -r` (bash).
 - **A warning after a browser download?** The programs carry no paid certificate ([ADR 0030](docs/adr/0030-one-tag-to-npm-and-github.md)). macOS: `xattr -d com.apple.quarantine plog`. Windows: More info, then Run anyway. npm and the install scripts avoid it.
 - **Behind a company proxy?** plog uses `HTTPS_PROXY`; from npm that needs Node 24.14 or later. See `plog help config`.
 
@@ -132,6 +132,8 @@ When a decision is made: record it as an ADR, update the plan, and log it in pro
 | [0029](docs/adr/0029-patterns-baseline-is-a-sample.md) | On a tenant, the baseline of `patterns` is at most 20,000 events, spread over its time |
 | [0030](docs/adr/0030-one-tag-to-npm-and-github.md) | One version tag publishes to npm and to the GitHub release page, after a person's OK |
 | [0031](docs/adr/0031-single-programs-with-bun.md) | The single programs are built with Bun, carry the skill, and behave like the npm version |
+| [0032](docs/adr/0032-plain-output-mask-is-an-option.md) | Output is plain; `--mask` hides tokens, cookies and emails |
+| [0033](docs/adr/0033-repeated-page-edges-and-reading-around-an-outage.md) | The event a tenant repeats between two pages is written once; `incident` finds the outage first and reads the errors around it |
 
 ## License
 

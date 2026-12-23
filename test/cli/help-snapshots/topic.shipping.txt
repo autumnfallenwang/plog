@@ -18,6 +18,9 @@ Elasticsearch, give each event an id from its own text, so an event shipped twic
     entries older than its reject_old_samples_max_age (often a week): ship a long backfill
     before live events, not alongside them.
   - feed, not tail: tail can miss events the tenant stores late; feed misses none.
+  - feed sends the events as they are, with their tokens, cookies and personal data. To mask them,
+    do it on the way in: Elasticsearch has a redact processor for ingest pipelines (Platinum or
+    Enterprise licence), Grafana Alloy a loki.secretfilter component.
 
 EXAMPLES
   plog feed prod -c am-everything,environment-access -o /var/lib/plog/prod

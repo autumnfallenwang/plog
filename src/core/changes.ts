@@ -157,12 +157,12 @@ function isFullReplace(before: unknown, after: unknown): [number, number] | unde
   return gone >= 3 && gone >= keys.length / 2 ? [gone, keys.length] : undefined;
 }
 
-function idmChange(e: LogEvent, p: Record<string, unknown>): ConfigChange {
+function idmChange(e: LogEvent, p: Record<string, unknown>, mask: boolean): ConfigChange {
   const { type, name } = idmObject(str(p.objectId) ?? "?");
   const op = str(p.operation) ?? "?";
   const flags: string[] = [];
   const both = isPlainObject(p.before) && isPlainObject(p.after);
-  const changes = both ? diff(p.before, p.after) : undefined;
+  const changes = both ? diff(p.before, p.after, mask) : undefined;
   if (changes?.length === 0) flags.push("no_change: the object is the same before and after");
   const replaced = isFullReplace(p.before, p.after);
   if (replaced) flags.push(`full_replace: ${replaced[0]} of ${replaced[1]} top-level keys removed`);
@@ -311,8 +311,14 @@ export function changeLine(c: ConfigChange, by = c.by): string {
   return `${c.type} ${c.object} ${c.op}${what} by ${by}${flags}`;
 }
 
-/** Every change in some events, oldest first, and when IDM and AM instances started. */
-export function readChanges(events: readonly LogEvent[]): {
+/**
+ * Every change in some events, oldest first, and when IDM and AM instances started. `mask` hides
+ * secrets in the diffs (--mask).
+ */
+export function readChanges(
+  events: readonly LogEvent[],
+  mask = false,
+): {
   changes: ConfigChange[];
   starts: Starts;
 } {
@@ -332,7 +338,7 @@ export function readChanges(events: readonly LogEvent[]): {
       const save = saves.get(key);
       if (save) save.push({ e, p });
       else saves.set(key, [{ e, p }]);
-    } else if (e.source === "idm-config") changes.push(idmChange(e, p));
+    } else if (e.source === "idm-config") changes.push(idmChange(e, p, mask));
     else changes.push(environmentChange(e, p));
   }
   for (const save of saves.values()) changes.push(...amChanges(save));

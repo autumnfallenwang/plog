@@ -11,7 +11,7 @@ COMMANDS
   delete    delete a connection profile
 
 EXAMPLES
-  # A profile with a log API key: enough for search and tail
+  # A profile with a log API key: enough for every command that reads logs
   plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
   # Every profile, without secrets
   plog conn list

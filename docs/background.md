@@ -86,7 +86,7 @@ Every issue we planned to fix in pctl, and every log-API behaviour we found, has
 | The agent skill taught the wrong-window pattern; skills went stale in a separate repo | skill in this repo, versioned, linted against the CLI ([ADR 0013](adr/0013-official-agent-skill.md)) | M10 |
 | Installed tool and skill versions drifted | `plog skill install` updates the installed copy; `-v` warns when it differs ([design](design.md#skill)) | M10 |
 | Few tests (none for windows, levels, truncation) | each finding above gets a test ([development](development.md#tests)) | M2–M6 |
-| Personal data and tokens in printed output | files only; masked samples; `tail --echo` masked by default; the analysis commands mask what they print | v0.1, M7 |
+| Personal data and tokens in printed output | events only in files, private to their owner; short output; `--mask` hides tokens, cookies and emails in it ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md)) | v0.1, M7 |
 | Raw lines too many for a model | `stats`, `patterns` ([design](design.md#stats)): 20,000 idm-core events (two minutes) become 10 patterns, live | M7 |
 | One request across AM and IDM needs several searches | `-c` takes a list (v0.1); `plog trace <conn> <txid>` ([design](design.md#trace)) | v0.1 / M8 |
 | `log changes` needs a name, misses `authentication` and ESVs, no diff | `plog changes` over a window, every kind at once, with diffs and full-replace flags ([design](design.md#changes)) | M8 |

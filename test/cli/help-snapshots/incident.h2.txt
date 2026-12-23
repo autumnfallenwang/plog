@@ -26,15 +26,18 @@ OPTIONS
                         --from, unless --since]
       --before <dur>    Also read this much before the window: changes that came first, and errors
                         that were already there. [default: 2h]
-      --top <n>         Timeline lines to print, from both ends; report.md has up to 200. [default:
-                        20]
+      --top <n>         Timeline lines to print: logins, restarts and changes first, then new
+                        errors, those with an exception and the frequent ones first. report.md has
+                        up to 200. [default: 30]
   -o, --out <dir>       Folder for report.md and the events. [default:
                         ./plog-out/<conn>-incident-<UTC time>/]
-      --max-events <n>  Stop each of the reads (logins, AM errors, IDM errors, 5xx, changes) after n
-                        events; the summary then says "truncated", and a finding says up to when.
-                        [default: 20000]
-      --no-mask         Print values as they are. By default emails, tokens and credentials are
-                        masked in what is printed; files always hold the original events.
+      --max-events <n>  Read at most n events of each kind (logins, AM errors, IDM errors, 5xx,
+                        changes). Of too many errors, those around the start of an outage are read
+                        whole and the others as a sample; the summary then says "truncated", and a
+                        finding what is a sample. [default: 20000]
+      --mask            Hide tokens, passwords, cookies and emails in what is printed and in the
+                        reports. By default values are shown as the tenant sent them; the events
+                        files always are.
       --strict          Exit 5 instead of 0 when the result is truncated.
 
 SHARED OPTIONS
@@ -60,9 +63,9 @@ EXAMPLES
 
 OUTPUT
   stdout:  one JSON summary: findings, logins, outages, and a short timeline
-  files:   <out>/report.md, masked like stdout; the events exactly as sent (not with --in):
-           logins.jsonl, am-errors.jsonl and idm-errors.jsonl (and -before.jsonl of each),
-           idm-5xx.jsonl, changes.jsonl, idm-ready.jsonl
+  files:   <out>/report.md; the events exactly as sent (not with --in): logins.jsonl,
+           am-errors.jsonl and idm-errors.jsonl (and -before.jsonl of each), idm-5xx.jsonl,
+           changes.jsonl, idm-ready.jsonl
 
 EXIT CODES
   0  done (also when 0 events or truncated)
@@ -78,6 +81,9 @@ NOTES
   - The last change before a failure is only the last one before it. Check it with the command next
     to it before blaming it.
   - Without a success before it, an outage may have begun earlier: use a longer --before.
+  - It reads the logins first. All errors from 5 minutes before the last good login to 10 minutes
+    after the first failure are read; of the others a sample when there are too many. An error
+    that came once, away from the outage, can be missing then: plog search finds it.
   - About 8 requests for a window of a few hours, more where there are many errors (one for each
     1,000).
 

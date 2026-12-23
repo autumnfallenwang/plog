@@ -13,7 +13,7 @@ import {
 import type { ExitCode } from "../core/exit";
 import { type Io, printCompact } from "../core/io";
 import type { LogEvent } from "../core/logapi";
-import { maskText } from "../core/mask";
+import { printer } from "../core/mask";
 import { type Names, resolveNames } from "../core/names";
 import { MINUTE_MS, type Window } from "../core/time";
 import type { RunContext } from "../help/spec";
@@ -66,7 +66,7 @@ export interface FoundChanges {
 export async function findChanges(
   io: Io,
   input: Input,
-  asked: { window?: Window; maxEvents?: number },
+  asked: { window?: Window; maxEvents?: number; mask?: boolean },
   withRestarts: boolean,
   file = "events.jsonl",
 ): Promise<FoundChanges> {
@@ -80,7 +80,7 @@ export async function findChanges(
   };
   const queries = withRestarts ? [config, ready] : [config];
   const { events, result, files } = await readTogether(input, queries);
-  const { changes: all, starts } = readChanges(events);
+  const { changes: all, starts } = readChanges(events, asked.mask);
   // Journeys are saved as AM's internal user; the admin's session says who it was.
   const nameless = attribute(all, sessionPeople(events));
   const sessions = [...new Set(nameless.flatMap((c) => c.tracking))].slice(0, MAX_SESSIONS);
@@ -115,7 +115,12 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
   const asked = readOptions(ctx, conn, o, { sources });
   const input = await openInput(ctx, conn, o, EXAMPLE);
 
-  const { all, restarted, result, files } = await findChanges(io, input, asked, withRestarts);
+  const { all, restarted, result, files } = await findChanges(
+    io,
+    input,
+    { ...asked, mask: o.mask },
+    withRestarts,
+  );
 
   let names: Names | undefined;
   if (o.resolve && input.conn !== null && input.profile) {
@@ -147,7 +152,7 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
       (o.by === undefined || has(c.by, o.by) || has(nameOf(c.by), o.by)),
   );
 
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
   /** One change; short for stdout, whole for changes.json. */
   const describe = (c: ConfigChange, whole: boolean) => {
@@ -163,7 +168,7 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
     return {
       at: c.at,
       by: tidy(by ?? c.by),
-      ...(whole && c.recordedAs ? { recorded_as: c.recordedAs } : {}),
+      ...(whole && c.recordedAs ? { recorded_as: tidy(c.recordedAs) } : {}),
       type: c.type,
       object: tidy(object ?? c.object),
       op: c.op,
@@ -179,11 +184,16 @@ export async function runChanges(ctx: RunContext): Promise<ExitCode> {
         ? { diff: more > 0 ? [...values, `… ${more} more in changes.json`] : values }
         : {}),
       ...(c.flags.length ? { flags: c.flags.map(tidy) } : {}),
-      ...(whole ? { by_id: c.by, object_id: c.object, source: c.source, txid: c.txid } : {}),
+      ...(whole
+        ? { by_id: tidy(c.by), object_id: tidy(c.object), source: c.source, txid: c.txid }
+        : {}),
     };
   };
   const file = join(input.dir, "changes.json");
-  writeJsonFile(io, file, { changes: wanted.map((c) => describe(c, true)), restarts: restarted });
+  writeJsonFile(io, file, {
+    changes: wanted.map((c) => describe(c, true)),
+    restarts: restarted.map((r) => ({ ...r, ...(r.by ? { by: tidy(r.by) } : {}) })),
+  });
 
   const quiet = wanted.filter((c) => c.flags.some((f) => f.startsWith("no_change")));
   const loud = wanted.filter((c) => !quiet.includes(c) && c.type !== "restart");

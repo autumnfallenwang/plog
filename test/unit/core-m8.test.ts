@@ -100,28 +100,43 @@ describe("diffs of IDM config", () => {
     expect(diff({ _rev: "1", a: 1 }, { _rev: "2", a: 1 })).toEqual([]);
   });
 
-  it("never shows a secret, at any depth, added, removed or changed", () => {
+  it("shows values as they are, but encrypted ones; with mask no secret, at any depth", () => {
     const [was, is] = ["hunter2-old", "hunter2-new"];
-    const text = JSON.stringify(
-      diff(
-        {
-          configurationProperties: {
-            password: was,
-            bindPassword: { $crypto: { v: "AAA" } },
+    const of = (mask: boolean) =>
+      JSON.stringify(
+        diff(
+          {
+            configurationProperties: {
+              password: was,
+              bindPassword: { $crypto: { v: "AAA" } },
+            },
+            old: { clientSecret: "s3cr3t-gone" },
+            apiKey: "&{esv.key}",
           },
-          old: { clientSecret: "s3cr3t-gone" },
-          apiKey: "&{esv.key}",
-        },
-        {
-          configurationProperties: {
-            password: is,
-            bindPassword: { $crypto: { v: "BBB" } },
+          {
+            configurationProperties: {
+              password: is,
+              bindPassword: { $crypto: { v: "BBB" } },
+            },
+            added: { nested: [{ clientSecret: "s3cr3t-new", user: "demo@example.com" }] },
+            apiKey: "&{esv.other}",
           },
-          added: { nested: [{ clientSecret: "s3cr3t-new", user: "demo@example.com" }] },
-          apiKey: "&{esv.other}",
-        },
-      ),
-    );
+          mask,
+        ),
+      );
+    const plain = of(false);
+    for (const s of [
+      "hunter2-old",
+      "hunter2-new",
+      "s3cr3t-gone",
+      "s3cr3t-new",
+      "demo@example.com",
+    ]) {
+      expect(plain).toContain(s);
+    }
+    expect(plain).toContain("<encrypted>");
+    expect(plain).not.toMatch(/AAA|BBB|<masked>/);
+    const text = of(true);
     for (const s of ["hunter2", "s3cr3t", "AAA", "BBB", "demo@example.com"]) {
       expect(text).not.toContain(s);
     }

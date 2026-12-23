@@ -138,5 +138,11 @@ Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-t
 - ✅ On GitHub: the `release` environment with a reviewer, and a rule that nobody can move or delete a `v*` tag.
 - ✅ A rehearsal of the pipeline on Linux, macOS and Windows: the finished files install and run on all five systems ([progress](progress.md#2026-12-22)).
 - ✅ `0.1.0-rc.1` to npm by hand, and npm told to trust `release.yml`.
-- ⬜ `0.1.0-rc.2` through the pipeline.
+- ✅ `0.1.0-rc.2` through the pipeline: on npm with its provenance, and on the release page, both installs tried.
+- 🔄 What the tests on real tenants found with rc.2 ([progress](progress.md#2026-12-22)):
+  - ✅ plain output, `--mask` as an option ([ADR 0032](adr/0032-plain-output-mask-is-an-option.md));
+  - ✅ right results: the event repeated between two pages, `incident` around the outage ([ADR 0033](adr/0033-repeated-page-edges-and-reading-around-an-outage.md)), `trace`'s problems with an exception first;
+  - ✅ input that misled: an option given twice, suggestions that didn't run, `mark:step-3` for "step 3";
+  - ✅ `watch` in a storm of errors, what `tail` has from before its start, and the help texts that were wrong.
+- ⬜ `0.1.0-rc.3` through the pipeline, and the same tests again.
 - ⬜ Both installs tried by a person, then `v0.1.0`, with the date in the changelog and the README's status line up to date.

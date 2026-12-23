@@ -16,7 +16,7 @@ const add: CommandSpec = {
   path: ["conn", "add"],
   summary: "save a connection profile and check its credentials",
   description:
-    "A profile holds the tenant URL and a log API key, a service account, or both. search and tail need the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
+    "A profile holds the tenant URL and a log API key, a service account, or both. Every command that reads logs needs the log key; token needs the service account. Each credential is checked against the tenant before the profile is saved, unless --no-validate.",
   usage:
     "plog conn add <name> --platform <url> [--log-api-key <id> --log-api-secret <secret>] [--sa-id <id> (--sa-jwk-file <path> | --sa-jwk <json>)] [--description <text>] [--from-file <yaml>] [--no-validate]",
   needs: "nothing (it stores the credentials you give and checks them)",
@@ -84,7 +84,7 @@ const add: CommandSpec = {
   env: [logSecretEnv, saJwkEnv],
   examples: [
     {
-      comment: "A profile with a log API key: enough for search and tail",
+      comment: "A profile with a log API key: enough for every command that reads logs",
       cmd: `plog conn add dev --platform ${PLATFORM} --log-api-key <key-id> --log-api-secret <secret>`,
     },
     {

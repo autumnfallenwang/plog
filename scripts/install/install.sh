@@ -61,21 +61,32 @@ check_sum() {
   [ "${got%% *}" = "$want" ] || stop "$1 isn't what the release says it is (wrong checksum); nothing was installed"
 }
 
-# Which plog runs from here on. Some Linux systems have another one: the log viewer of ppp.
+# What the program at $1 is: this plog from somewhere else (npm), or another one. Some Linux
+# systems have the log viewer of ppp, also called plog.
+what_is() {
+  found=$("$1" --version 2>/dev/null </dev/null | head -n 1 || true)
+  if printf '%s' "$found" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$'; then
+    echo "plog $found, installed another way (npm?)"
+  else
+    echo "another program with the same name"
+  fi
+}
+
+# Which plog runs from here on.
 say_which() {
   other=$(command -v plog 2>/dev/null || true)
   case ":$PATH:" in
     *":$dir:"*)
       if [ "$other" != "$dir/plog" ]; then
         echo
-        echo "Careful: \`plog\` still runs $other, another program with the same name."
+        echo "Careful: \`plog\` still runs $other: $(what_is "$other")."
         echo "Put $dir before it in PATH, in your shell's profile:"
         echo "  export PATH=\"$dir:\$PATH\""
       fi
       ;;
     *)
       echo
-      [ -z "$other" ] || echo "Careful: \`plog\` runs $other now, another program with the same name."
+      [ -z "$other" ] || echo "Careful: \`plog\` runs $other now: $(what_is "$other")."
       echo "$dir isn't in your PATH yet. Add this to your shell's profile:"
       echo "  export PATH=\"$dir:\$PATH\""
       ;;

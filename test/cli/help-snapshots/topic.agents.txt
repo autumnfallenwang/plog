@@ -26,7 +26,10 @@ RULES
     and changes with --in; none of them asks the tenant again.
   - Filter on the tenant (--level, -q, --txid) and keep the window short.
   - All readers of an environment share 60 requests a minute: one tail or watch each.
-  - Events arrive 1 to 3 minutes late. For a complete record of a test, search 3 minutes after it.
+  - Events arrive late: usually within a minute, sometimes only after 3. For a complete record
+    of a test, search 3 minutes after it.
+  - Output is plain, as the tenant logged it. Add --mask when it will be passed on: a ticket, a
+    chat, a report.
   - plog only reads. It never changes a tenant, and a stored secret is never printed.
 
 Not this plog? Linux's ppp package has another program of the same name: plog --version prints one

@@ -1,4 +1,5 @@
 import { ExitCode } from "../core/exit";
+import { LATE } from "../core/time";
 import type { CommandSpec } from "../help/spec";
 import { runMark } from "./mark-actions";
 
@@ -50,8 +51,8 @@ export const mark: CommandSpec = {
     [ExitCode.Usage, "usage: no label, or one longer than a line"],
   ],
   notes: [
-    "Then: plog patterns dev -c am-core --level error --from mark:step-3 --to mark:step-3-done",
-    "The time is this machine's. Events reach the API 1–3 minutes late, so ask about the end of a step 3 minutes after it.",
+    "Then: plog patterns dev -c am-core --level error --from mark:step-3 --to mark:step-3-done. In --from and --to a label with spaces can be written with dashes instead.",
+    `The time is this machine's. Events reach the API late (${LATE}), so ask about the end of a step 3 minutes after it.`,
     "Marks belong to the working folder; set PLOG_MARKS to share them between folders.",
   ],
   seeAlso: ["plog watch", "plog patterns", "plog incident", "plog help time"],

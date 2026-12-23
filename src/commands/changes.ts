@@ -93,7 +93,7 @@ export const changes: CommandSpec = {
   output: {
     stdout: "one JSON summary: counts by kind and person, the latest changes, restarts",
     files:
-      "<out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in); <out>/changes.json, every change with its whole diff, masked like stdout",
+      "<out>/events.jsonl and idm-ready.jsonl, the events exactly as sent (not with --in); <out>/changes.json, every change with its whole diff",
     fields: [
       ...commonFields,
       {
@@ -123,7 +123,7 @@ export const changes: CommandSpec = {
     "A journey save writes every node; it is one change, with nodes_changed naming the nodes that differ.",
     "AM saves journeys as its internal user, dsameuser. plog finds the admin by the session the save was made in (recorded_as in changes.json); only when the session's start can't be found does by stay dsameuser.",
     "On staging and production, config arrives by promotion or a direct configuration session, so am-config and idm-config are mostly empty there: look at the promotion, direct-config and esv kinds.",
-    "Diffs never show secrets: secret-looking fields print as <masked>, encrypted ones as <encrypted> (IDM writes those anew on every save, so they can differ without a change).",
+    "Diffs show the values as they were logged; --mask hides those of secret-looking fields. An encrypted value always prints as <encrypted>: IDM writes it anew on every save, so it can differ without a change.",
     "A restart is POST /environment/startup. IDM is usually up 3–5 minutes later, AM after 4–13, once for each instance.",
   ],
   seeAlso: ["plog stats", "plog patterns", "plog trace", "plog search"],

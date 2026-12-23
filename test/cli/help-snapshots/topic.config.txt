@@ -6,13 +6,16 @@ overrides PLOG_HOME for one command. Nothing is shared with pctl or frodo.
   connections.json  the profiles. Owner-only (mode 600); plog warns if other users can read it.
   cache/            each profile's log source list, written by conn add and conn validate, so a
                     search can check source names without spending a request.
-  noise.json        your additions to the noise list (with search, in M4).
+  live/             a note for each running tail and watch, so a second one can be pointed to the
+                    first one's file.
+  noise.json        optional, yours: changes to the noise list of --split-noise (plog help filters).
+  presets.yaml      optional, yours: more presets for plog stats (plog help presets).
 
 PROFILES
 A profile is one environment: its base URL and one or both credentials.
 
-  log API key      search and tail read logs with it (the x-api-key and x-api-secret headers). It
-                   can only read logs. Create one in the admin console: Tenant settings, Global
+  log API key      every command that reads logs uses it (the x-api-key and x-api-secret
+                   headers). It can only read logs. Create one in the admin console: Tenant settings, Global
                    settings, Log API keys.
   service account  plog token signs a JWT with its private key and exchanges it for an access
                    token. Its AM and IDM scopes can also write, so the log commands don't use it.

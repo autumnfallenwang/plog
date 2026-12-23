@@ -27,6 +27,8 @@ import {
 } from "../core/time";
 import type { RunContext } from "../help/spec";
 import {
+  type Around,
+  fetchAround,
   fetchEvents,
   fetchSpread,
   halvesAlone,
@@ -67,6 +69,8 @@ export interface ReadQuery {
   maxEvents?: number;
   /** On a tenant, instead of maxEvents: at most this many, spread over the window (ADR 0029). */
   spread?: number;
+  /** On a tenant, instead of both: some spans whole, the rest a sample (ADR 0033). */
+  around?: Around;
   /** The user's -q, and with --level the filter they asked for, for the warnings. */
   query?: string;
   own?: string;
@@ -80,12 +84,16 @@ export interface ReadResult {
   events: number;
   /** Large events put together from the two entries the tenant stored. */
   joined: number;
+  /** Events the tenant repeated at the start of a page, left out (ADR 0033). */
+  repeats: number;
   pages: number;
   covered: { first: string; last: string } | null;
   truncated: boolean;
   reason?: string;
-  /** With `spread`: the window held more, and only a part of it was read. */
+  /** With `spread` or `around`: the window held more, and only a part of it was read. */
   sampled?: boolean;
+  /** With `around`: the spans asked for whole held too much for that. */
+  focusSampled?: boolean;
   warnings: Warning[];
   /** Where the raw events are. */
   file: string;
@@ -196,10 +204,11 @@ export async function openInput(
             for (const e of joiner.push({ event, line })) onEvent(e.event, e.line);
           },
         };
-        got =
-          q.spread === undefined
-            ? await fetchEvents(io, target, { ...plan, maxEvents: q.maxEvents }, sink)
-            : await fetchSpread(io, target, { ...plan, maxEvents: q.spread }, sink);
+        got = q.around
+          ? await fetchAround(io, target, plan, q.around, sink)
+          : q.spread !== undefined
+            ? await fetchSpread(io, target, { ...plan, maxEvents: q.spread }, sink)
+            : await fetchEvents(io, target, { ...plan, maxEvents: q.maxEvents }, sink);
         for (const e of joiner.rest()) onEvent(e.event, e.line);
       } finally {
         file.close();
@@ -208,11 +217,13 @@ export async function openInput(
         window: { from: kept?.from ?? window.from, to: window.to },
         events: got.events - joiner.joined,
         joined: joiner.joined,
+        repeats: got.repeats,
         pages: got.pages,
         covered: got.first && got.last ? { first: got.first, last: got.last } : null,
         truncated: got.reason !== undefined,
         reason: got.reason,
         sampled: got.sampled,
+        focusSampled: got.focusSampled,
         warnings: windowWarnings({
           window,
           kept,
@@ -293,6 +304,7 @@ function savedInput(
         window: q.window ?? null,
         events,
         joined,
+        repeats: 0,
         pages: 0,
         covered: first && last ? { first, last } : null,
         truncated: reason !== undefined,
@@ -378,7 +390,11 @@ export function inputSummary(
     events: r.events,
     ...(r.joined > 0 ? { joined: r.joined } : {}),
     ...(input.conn !== null
-      ? { requests: input.stats.requests, rate_limit_waits: input.stats.rateLimitWaits }
+      ? {
+          repeats_skipped: r.repeats,
+          requests: input.stats.requests,
+          rate_limit_waits: input.stats.rateLimitWaits,
+        }
       : {}),
     truncated: r.truncated,
     ...(r.truncated ? { reason: r.reason } : {}),
@@ -430,6 +446,7 @@ function merged(reads: readonly ReadResult[]): ReadResult {
       window: a.window,
       events: a.events + b.events,
       joined: a.joined + b.joined,
+      repeats: a.repeats + b.repeats,
       pages: a.pages + b.pages,
       covered: ends.length
         ? {

@@ -7,9 +7,9 @@ USAGE
     [--no-validate]
 
 DESCRIPTION
-  A profile holds the tenant URL and a log API key, a service account, or both. search and tail need
-  the log key; token needs the service account. Each credential is checked against the tenant
-  before the profile is saved, unless --no-validate.
+  A profile holds the tenant URL and a log API key, a service account, or both. Every command that
+  reads logs needs the log key; token needs the service account. Each credential is checked
+  against the tenant before the profile is saved, unless --no-validate.
 
 ARGUMENTS
   <name>  Profile name: letters, digits, - and _ (for example dev, prod). [required]
@@ -46,7 +46,7 @@ SHARED OPTIONS
         --version     Print plog's version.
 
 EXAMPLES
-  # A profile with a log API key: enough for search and tail
+  # A profile with a log API key: enough for every command that reads logs
   plog conn add dev --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret>
   # A profile with a service account too, for plog token
   plog conn add prod --platform https://openam-<tenant>.id.forgerock.io --log-api-key <key-id> --log-api-secret <secret> --sa-id <sa-id> --sa-jwk-file ./sa-key.json

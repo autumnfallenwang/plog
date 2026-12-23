@@ -3,7 +3,7 @@ Needs: log API key (nothing with --in)
 
 USAGE
   plog watch (<conn> | --in <path>) [--until <condition>] [--duration <dur>] [-c <source[,source]>]
-    [-q <filter>] [--level <name>] [--every <dur>] [--backfill]
+    [-q <filter>] [--level <name>] [--every <dur>] [--backfill] [--mask]
 
 DESCRIPTION
   For watching a test, a deployment or a restart without reading its log lines. Asks the tenant only
@@ -41,8 +41,9 @@ OPTIONS
                            in.
   -o, --out <dir>          Folder for events.jsonl, watch.txt and watch.json. [default:
                            ./plog-out/<conn>-watch-<UTC time>/]
-      --no-mask            Print values as they are. By default emails, tokens and credentials are
-                           masked in the lines; events.jsonl always holds the original events.
+      --mask               Hide tokens, passwords, cookies and emails in what is printed and in the
+                           reports. By default values are shown as the tenant sent them; the events
+                           files always are.
 
 SHARED OPTIONS
   Config
@@ -78,8 +79,8 @@ EXAMPLES
 OUTPUT
   stdout:  one line per thing that happened, as it happens: <UTC time> <KIND> <text>. The JSON
            summary goes to stderr when it ends
-  files:   <out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, the lines;
-           watch.json, the summary; late.jsonl with --backfill
+  files:   <out>/events.jsonl, the events exactly as sent (not with --in); watch.txt, every line,
+           also the NEW ones stdout only counts; watch.json, the summary; late.jsonl with --backfill
 
 OUTPUT FIELDS
   command, conn or in, sources    what was watched
@@ -89,7 +90,8 @@ OUTPUT FIELDS
   stopped_by                      condition, duration, interrupt (Ctrl-C), errors, or end of file
   events                          events seen
   counts                          {logins, errors, warnings, new_patterns, idm_5xx, changes, other}:
-                                  logins by result, errors by source
+                                  logins by result, errors by source. A wrong password counts as a
+                                  FAILED login only when the journey ends there
   logins_failing                  {from, to, failed}: stretches without a successful login; to is
                                   null if it hadn't ended
   polls, requests, rate_limit_waits, duplicates, errors, gaps
@@ -107,10 +109,11 @@ EXIT CODES
   4  gave up after repeated API errors (events so far are in the file)
 
 NOTES
-  - KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before; CHANGE a
-    config or ESV write; RESTART one asked for, or an instance that came up; LOGINS no success for
-    10 minutes while others fail, and when it works again; GAP events may be missing; LATE what
-    --backfill added; UNTIL or END the last line.
+  - KINDS: SUM counts since the last one; NEW an error pattern not seen in the hour before (at most
+    5 a minute, those with an exception first, then a line that counts the others; watch.txt has
+    all of them); CHANGE a config or ESV write; RESTART one asked for, or an instance that came
+    up; LOGINS no success for 10 minutes while others fail, and when it works again; GAP events
+    may be missing; LATE what --backfill added; UNTIL or END the last line.
   - CONDITIONS: restart ready (the first IDM and the first AM instance are up, after the last
     request to restart if one is seen); no <what> for <time>; <what>><n> or >=<n>, with /<time>
     for a rate; text "<words>" (in a message or an exception, any case). <what> is SUCCESSFUL or
@@ -118,7 +121,8 @@ NOTES
   - Unless -q or --level all, the tenant is asked only for: messages of --level and worse, completed
     journeys, IDM 5xx answers, config changes, environment writes and restarts. events.jsonl holds
     those, not every event: plog tail records everything.
-  - Events arrive 20–40 s after they happen, so no <what> for <time> is judged a minute late.
+  - Events arrive late (usually within a minute, sometimes only after 3), so no <what> for <time> is
+    judged a minute late. A login that comes later still can end the wait too early.
   - A journey saved without a difference gets no CHANGE line. AM records journey saves as dsameuser;
     plog changes finds the person.
   - It polls every 5 s, 12 of the 60 requests a minute every reader shares. If another plog tail or

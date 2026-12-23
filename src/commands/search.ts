@@ -1,4 +1,5 @@
 import { ExitCode } from "../core/exit";
+import { LATE } from "../core/time";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
 import { connArg, levelOption, queryOption, sourceOption } from "./log-options";
@@ -117,6 +118,11 @@ export const search: CommandSpec = {
       },
       { name: "events", description: "events written to the file" },
       {
+        name: "repeats_skipped",
+        description:
+          "events the tenant sent a second time at the start of a page (it does so at every page), written once",
+      },
+      {
         name: "noise",
         description:
           "with --split-noise, {events, file}: what was moved to noise.jsonl; otherwise null",
@@ -145,7 +151,7 @@ export const search: CommandSpec = {
   ],
   notes: [
     "There is no default window: give --since, or --from with --to. Times need a zone (Z or an offset).",
-    "Events reach the API 1–3 minutes late, so a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.",
+    `Events reach the API late: ${LATE}. So a window ending now may be incomplete: every --since search carries a recent_window warning. That is expected.`,
     'Results come oldest first: if truncated, the newest events are the ones missing; check "covered".',
     "Text payloads (idm-core lines) need -q '/payload co \"...\"', which matches nothing inside JSON events; those use field paths. co ignores case.",
     'A field filter misses large events the tenant split into two text entries; the field_filter_split warning shows the "or /payload co" form that catches them.',

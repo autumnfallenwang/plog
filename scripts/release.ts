@@ -2,7 +2,7 @@
  * The files of a release (ADR 0030, ADR 0031). release.yml runs these in turn; so can you.
  *
  *   tsx scripts/release.ts check [tag]   the version, the tag and the changelog agree
- *   tsx scripts/release.ts notes         prints this version's part of the changelog
+ *   tsx scripts/release.ts notes         the release page: how to install, and this version's changelog
  *   tsx scripts/release.ts programs      release/programs/<system>/plog, with Bun
  *   tsx scripts/release.ts pack          release/files/: archives, npm package, skill, SHA256SUMS
  *
@@ -66,6 +66,36 @@ export function changelogPart(changelog: string, version: string): { head: strin
     if (head.split(" ")[0] === core) return { head, body: body.join("\n").trim() };
   }
   throw new Error(`CHANGELOG.md has no section "## ${core}"`);
+}
+
+/** The text of the release page. Its commands get this very version, also when it's a test one. */
+export function releaseNotes(version: string, changelog: string): string {
+  const files = `https://github.com/autumnfallenwang/plog/releases/download/v${version}`;
+  const test = npmTag(version) === "next";
+  return [
+    ...(test ? [`A test version of ${version.split("-")[0]}.`, ""] : []),
+    "**Install** with Node 22.12 or later:",
+    "",
+    "```sh",
+    `npm i -g @autumnfallenwang/plog@${version}`,
+    "```",
+    "",
+    "Without Node, a single program. Linux and macOS, then Windows:",
+    "",
+    "```sh",
+    `curl -fsSL ${files}/install.sh | sh`,
+    "```",
+    "",
+    "```powershell",
+    `irm ${files}/install.ps1 | iex`,
+    "```",
+    "",
+    "If `plog` still starts another version or program, open a new terminal, or run `rehash` (zsh) or `hash -r` (bash).",
+    "",
+    "## What's in it",
+    "",
+    changelogPart(changelog, version).body,
+  ].join("\n");
 }
 
 export function checkRelease(version: string, changelog: string, tag?: string): void {
@@ -193,7 +223,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, tag] = process.argv.slice(2);
   try {
     if (command === "check") check(tag);
-    else if (command === "notes") console.log(changelogPart(read("CHANGELOG.md"), VERSION).body);
+    else if (command === "notes") console.log(releaseNotes(VERSION, read("CHANGELOG.md")));
     else if (command === "programs") await programs();
     else if (command === "pack") await pack();
     else throw new Error("usage: release.ts check [tag] | notes | programs | pack");

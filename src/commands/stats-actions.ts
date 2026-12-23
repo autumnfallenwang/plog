@@ -3,7 +3,7 @@ import { openHome } from "../core/config";
 import { fieldText, timeOf } from "../core/events";
 import { type ExitCode, UsageError } from "../core/exit";
 import { printCompact } from "../core/io";
-import { maskText } from "../core/mask";
+import { printer } from "../core/mask";
 import { findPreset, loadPresets, type Preset } from "../core/presets";
 import {
   type Anomaly,
@@ -122,7 +122,7 @@ export async function runStats(ctx: RunContext): Promise<ExitCode> {
   anomalies.push(...bucketAnomalies(buckets, kept, size));
   anomalies.sort((a, b) => a.from.localeCompare(b.from));
 
-  const tidy = (s: string) => (o.mask === false ? s : maskText(s));
+  const tidy = printer(o.mask);
   const at = (ms: number) => utc(new Date(ms)).replace(/:00Z$/, "Z");
   const row = (counts: Map<string, number>, only?: readonly string[]) => {
     const out: Record<string, number> = {};

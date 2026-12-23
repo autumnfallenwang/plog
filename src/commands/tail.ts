@@ -1,4 +1,5 @@
 import { ExitCode } from "../core/exit";
+import { LATE } from "../core/time";
 import { logSecretEnv } from "../help/shared";
 import type { CommandSpec } from "../help/spec";
 import { connArg, levelOption, queryOption, sourceOption } from "./log-options";
@@ -12,7 +13,7 @@ export const tail: CommandSpec = {
   description:
     "Polls the tenant's tail endpoint for all the sources in one request, paced so other readers keep their share of the rate limit, and drops the batches the endpoint sends twice. Keeps going through rate limits and network errors.",
   usage:
-    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--no-mask]]",
+    "plog tail <conn> -c <source[,source]> [-q <filter>] [--level <name>] [-o <file.jsonl>] [--duration <dur>] [--split-noise] [--backfill] [--echo [--mask]]",
   needs: "log API key",
   args: [connArg],
   options: [
@@ -34,7 +35,7 @@ export const tail: CommandSpec = {
     {
       flags: "--echo",
       description:
-        "Print the events on stdout as they arrive (masked unless --no-mask); the summary then goes to stderr.",
+        "Print the events on stdout as they arrive (as sent, or masked with --mask); the summary then goes to stderr.",
       type: "boolean",
     },
     {
@@ -50,9 +51,9 @@ export const tail: CommandSpec = {
       type: "boolean",
     },
     {
-      flags: "--no-mask",
+      flags: "--mask",
       description:
-        "With --echo: show tokens, JWTs, emails and Authorization values unmasked. The file always keeps events as returned.",
+        "With --echo: hide tokens, passwords, cookies and emails in what is printed. By default the events are printed as the tenant sent them; the file always has them so.",
       type: "boolean",
     },
   ],
@@ -63,15 +64,15 @@ export const tail: CommandSpec = {
       cmd: "plog tail dev -c am-authentication,idm-core -o live.jsonl --duration 20m",
     },
     {
-      comment: "Errors as they happen, for a person watching (masked)",
-      cmd: "plog tail dev -c am-core --level error --echo",
+      comment: "Errors as they happen, for a person watching, tokens and emails hidden",
+      cmd: "plog tail dev -c am-core --level error --echo --mask",
     },
     {
       comment: "Only one journey's authentication events",
       cmd: "plog tail dev -c am-authentication -q '/payload/entries/info/treeName eq \"Login\"' --duration 10m",
     },
     {
-      comment: "Events arrive 1–3 minutes late: keep tailing 3 minutes after a 20-minute test",
+      comment: "For late events, keep tailing 3 minutes after a 20-minute test",
       cmd: "plog tail dev -c am-core -o live.jsonl --duration 23m",
       level: 3,
     },
@@ -89,6 +90,11 @@ export const tail: CommandSpec = {
       },
       { name: "events", description: "events written, per source (the event's own source field)" },
       { name: "total", description: "events written" },
+      {
+        name: "before_start",
+        description:
+          "{events, from, complete}: events in the file from before tail was started; complete is false, since the endpoint leaves some of that time out. null when there are none",
+      },
       { name: "duplicates", description: "re-sent events dropped" },
       { name: "noise", description: "with --split-noise, {events, file}; otherwise null" },
       { name: "errors", description: "API and network errors survived" },
@@ -119,11 +125,11 @@ export const tail: CommandSpec = {
     [ExitCode.Api, "gave up after repeated API errors (events so far are in the file)"],
   ],
   notes: [
-    "Events reach the API 1–3 minutes late: keep tailing 3 minutes after the thing you're watching ends.",
+    `Events reach the API late (${LATE}): keep tailing 3 minutes after the thing you're watching ends.`,
     "Run one tail per environment: the 60 requests a minute are shared with every other reader (see: plog help rate-limits).",
     "The endpoint re-sends batches; plog drops the duplicates and counts them.",
-    "It polls every 5 s (12 of the 60 requests a minute) and waits for the next minute when the tenant says fewer than 10 are left. Through errors it keeps trying for 5 minutes, then exits 4.",
-    "The first poll returns about the last 15 s, so the file starts a little before the command.",
+    "It polls every 5 s (12 of the 60 requests a minute) and pauses 2 s or more when the tenant says 10 or fewer are left (see: plog help rate-limits). Through errors it keeps trying for 5 minutes, then exits 4.",
+    "The first poll brings events from up to about 30 s before the start, but not all of them. before_start counts them; don't take the file for complete before the time you started it. --backfill completes it from the start on.",
     "The tail endpoint can skip events the tenant stores late (measured live: 0.5–2% of a busy 30 s, around one poll). tail is for watching; for a complete record, add --backfill, or search the same span once 3 minutes have passed.",
   ],
   seeAlso: ["plog search", "plog watch", "plog help rate-limits", "plog help time"],
