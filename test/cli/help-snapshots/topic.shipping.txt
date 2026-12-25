@@ -26,6 +26,9 @@ GOOD TO KNOW
   - Loki refuses entries more than about an hour older than the newest of their stream, and
     entries older than its reject_old_samples_max_age (often a week): ship a long backfill
     before live events, not alongside them.
+  - Loki refuses lines over 256 KB, and a few events are larger (idm-core): raise max_line_size in
+    Loki's limits_config to store them. The shipper then reports the whole batch as dropped, though
+    only the large event is missing; it stays in the feed's files.
   - feed, not tail: tail can miss events the tenant stores late; feed misses none.
   - feed sends the events as they are, with their tokens, cookies and personal data. To mask them,
     do it on the way in: Elasticsearch has a redact processor for ingest pipelines (Platinum or

@@ -73,7 +73,7 @@ EXAMPLES
 
 OUTPUT
   stdout:  one JSON summary when it stops (with --stdout, the events instead, and the summary goes
-           to stderr); a progress line a minute goes to stderr
+           to stderr); a progress line a minute goes to stderr, also while it catches up
   files:   <out>/feed-<UTC time>.jsonl, one event per line exactly as the tenant sent it, a new file
            past --rotate; <out>/feed-state.json
 

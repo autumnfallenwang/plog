@@ -35,6 +35,13 @@ The first release: PAIC logs for coding agents and log engines, read-only.
 
 - plog never changes a tenant. Output files and profiles are readable by their owner only, and `plog-out/` ignores itself in git. `--mask` hides tokens, passwords, cookies and emails in what is printed.
 
+### Changed since 0.1.0-rc.5
+
+From a 24-hour `feed` on real tenants, compared with the log API event by event: 1.4 million events, none missing and none twice.
+
+- **`feed` prints its progress line every minute while it catches up too,** between the pages of a long read and in its waits. It printed only between reads, so it said nothing for up to 21 minutes after a burst of events and looked stuck. `behind_max_seconds` now also counts how far it falls behind during a read.
+- **Loki's line limit is explained** in the configs `plog ship` prints for Loki, `plog ship -h`, `plog help shipping` and [shipping.md](docs/shipping.md): Loki refuses lines over 256 KB unless `max_line_size` is raised, a few events are larger, and the shipper then reports the whole batch as dropped although only that event is missing.
+
 ### Changed since 0.1.0-rc.4
 
 From everyday questions asked of real tenants.

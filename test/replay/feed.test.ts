@@ -25,12 +25,18 @@ async function addDev(): Promise<void> {
   expect(r.code, r.err).toBe(0);
 }
 
-/** A clock that moves when the command sleeps, shared with the fake tenant. */
-function clock(startMs = T0): Partial<Io> & { ms: () => number } {
+/**
+ * A clock that moves when the command sleeps, shared with the fake tenant; with `tick`, also a
+ * little each time the command looks at it, as a real one does.
+ */
+function clock(startMs = T0, tick = 0): Partial<Io> & { ms: () => number } {
   let t = startMs;
   return {
     ms: () => t,
-    now: () => new Date(t),
+    now: () => {
+      t += tick;
+      return new Date(t);
+    },
     sleep: async (ms: number) => {
       t += ms;
     },
@@ -291,6 +297,127 @@ describe("feed (ADR 0021)", () => {
     expect(r.json.cap_waits).toBeGreaterThan(0);
     expect(r.json.behind_max_seconds).toBeGreaterThan(0);
     expect(r.err).toMatch(/s behind now − lag \|/);
+  });
+
+  describe("a progress line a minute", () => {
+    /** When each line came, in seconds after the start, and how far behind it says the feed is. */
+    const watched = (c: ReturnType<typeof clock>) => {
+      const lines: Array<{ at: number; behind: number }> = [];
+      const err = (text: string) => {
+        const m = /, (\d+)s behind now − lag \|/.exec(text);
+        if (m) lines.push({ at: (c.ms() - T0) / 1000, behind: Number(m[1]) });
+      };
+      return { lines, err };
+    };
+    /** The longest time without a line, the start included. */
+    const longestGap = (lines: Array<{ at: number }>) =>
+      Math.max(...lines.map((l, i) => l.at - (lines[i - 1]?.at ?? 0)));
+    const backfill = ["feed", "dev", "-c", "am-core", "--from", "2026-12-21T17:00:00Z"];
+
+    it("in a long read that --max-rate holds back", async () => {
+      await addDev();
+      const c = clock();
+      const { lines, err } = watched(c);
+      const r = await h.plog([...backfill, "-o", "p1", "--max-rate", "2", "--duration", "20m"], {
+        tenant: fakeTenant({ events: stream(60, 30), clock: c.ms, pageSize: 10 }),
+        io: { ...c, err },
+      });
+      expect(r.code, r.err).toBe(0);
+      expect(lines.length).toBeGreaterThanOrEqual(18);
+      expect(longestGap(lines)).toBeLessThanOrEqual(75);
+      expect(r.json.behind_max_seconds).toBe(Math.max(...lines.map((l) => l.behind), 58 * 60));
+    });
+
+    it.each([
+      ["of many pages, without any waits", "60", 5000],
+      ["with waits that end between two lines", "2", 20_000],
+    ])("in a long read %s", async (_, maxRate, answerMs) => {
+      await addDev();
+      const c = clock();
+      const { lines, err } = watched(c);
+      const tenant = fakeTenant({ events: stream(60, 30), clock: c.ms, pageSize: 10 });
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        if (new URL(String(input)).pathname === "/monitoring/logs") await c.sleep?.(answerMs);
+        return tenant.fetch(input, init);
+      };
+      const argv = [...backfill, "-o", `p${maxRate}`, "--max-rate", maxRate, "--duration", "6m"];
+      const r = await h.plog(argv, { tenant: { ...tenant, fetch }, io: { ...c, err } });
+      expect(r.code, r.err).toBe(0);
+      expect(lines.length).toBeGreaterThanOrEqual(5);
+      expect(longestGap(lines)).toBeLessThanOrEqual(65);
+    });
+
+    it("while the tenant answers slowly or makes it wait for the rate limit", async () => {
+      await addDev();
+      const c = clock();
+      const { lines, err } = watched(c);
+      const tenant = fakeTenant({ events: stream(60, 30), clock: c.ms, pageSize: 100 });
+      let calls = 0;
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        if (new URL(String(input)).pathname !== "/monitoring/logs")
+          return tenant.fetch(input, init);
+        if (++calls % 4 === 0) {
+          await c.sleep?.(8000);
+          return tenant.fetch(input, init);
+        }
+        return new Response("{}", { status: 429, headers: { "retry-after": "50" } });
+      };
+      const r = await h.plog([...backfill, "-o", "p2", "--duration", "20m"], {
+        tenant: { ...tenant, fetch },
+        io: { ...c, err },
+      });
+      expect(r.code, r.err).toBe(0);
+      expect(lines.length).toBeGreaterThanOrEqual(15);
+      expect(longestGap(lines)).toBeLessThanOrEqual(75);
+      // Each page took 158 s, so it fell further behind while it read than it was at the start.
+      expect(Math.max(...lines.map((l) => l.behind))).toBeLessThanOrEqual(
+        r.json.behind_max_seconds,
+      );
+    });
+
+    it("comes after the read when the feed keeps up, so it says where the read got to", async () => {
+      await addDev();
+      const c = clock(T0, 1);
+      const { lines, err } = watched(c);
+      const tenant = fakeTenant({ events: stream(10, 30), clock: c.ms, pageSize: 4 });
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        await c.sleep?.(1000);
+        return tenant.fetch(input, init);
+      };
+      const r = await h.plog(["feed", "dev", "-c", "am-core", "-o", "p3", "--duration", "15m"], {
+        tenant: { ...tenant, fetch },
+        io: { ...c, err },
+      });
+      expect(r.code, r.err).toBe(0);
+      expect(r.json.pages).toBeGreaterThan(3 * lines.length);
+      expect(Math.max(...lines.map((l) => l.behind))).toBeLessThanOrEqual(10);
+      expect(longestGap(lines)).toBeLessThanOrEqual(75);
+    });
+
+    it("also between reads far apart", async () => {
+      await addDev();
+      const c = clock();
+      const { lines, err } = watched(c);
+      const argv = [
+        "feed",
+        "dev",
+        "-c",
+        "am-core",
+        "-o",
+        "p4",
+        "--every",
+        "5m",
+        "--duration",
+        "20m",
+      ];
+      const r = await h.plog(argv, {
+        tenant: fakeTenant({ events: stream(10, 30), clock: c.ms }),
+        io: { ...c, err },
+      });
+      expect(r.code, r.err).toBe(0);
+      expect(longestGap(lines)).toBeLessThanOrEqual(75);
+      expect(r.json.pages).toBeLessThanOrEqual(8);
+    });
   });
 
   it("keeps going through errors, then gives up after 5 minutes with its place saved (exit 4)", async () => {

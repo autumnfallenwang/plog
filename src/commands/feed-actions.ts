@@ -42,6 +42,8 @@ import { compact, parseSources, resolvePath, shown, word } from "./log-run";
 
 const GIVE_UP_MS = 5 * MINUTE_MS;
 const ERROR_WAIT_MS = 15 * SECOND_MS;
+/** A read this short prints its progress line when it's done, with the place it reached. */
+const QUICK_READ_MS = 15 * SECOND_MS;
 /** The longest window one read covers, so a backfill saves its place as it goes. */
 const MAX_STEP_MS = DAY_MS;
 const STATE_VERSION = 1;
@@ -319,7 +321,7 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
       if (sent.length < maxRate) return true;
       if (timeUp()) return false;
       capWaits++;
-      await nap((sent[0] as number) + MINUTE_MS - now + 1);
+      await waitWithProgress((sent[0] as number) + MINUTE_MS - now + 1, nap);
     }
   };
 
@@ -329,10 +331,52 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
   let errors = 0;
   let behindMax = 0;
   let lastProgress = started.getTime();
+  let readStarted = lastProgress;
   let failingSince: number | undefined;
   let stoppedBy: "duration" | "interrupt" | "errors" = "duration";
   let failure: ApiError | undefined;
   let eventsAtProgress = 0;
+
+  /** How many seconds the cursor is behind now − lag; the most goes into the summary. */
+  const behind = (): number => {
+    const seconds = Math.round((io.now().getTime() - lag - cursor) / 1000);
+    behindMax = Math.max(behindMax, seconds);
+    return Math.max(0, seconds);
+  };
+  const progress = () => {
+    const t = io.now().getTime();
+    while (sent.length && (sent[0] as number) <= t - MINUTE_MS) sent.shift();
+    io.err(
+      `${utc(new Date(t)).slice(11, 16)} cursor ${utc(new Date(cursor)).slice(11, 19)}, ${behind()}s behind now − lag | +${(events - eventsAtProgress).toLocaleString("en-US")} events (${events.toLocaleString("en-US")} in all) | ${sent.length} requests in the last minute\n`,
+    );
+    lastProgress = t;
+    eventsAtProgress = events;
+  };
+  /**
+   * A line a minute, also in the middle of a read: catching up on a busy source takes many pages
+   * and waits, and a feed that says nothing for 20 minutes looks stuck.
+   */
+  const lineDue = () => Math.max(lastProgress + MINUTE_MS, readStarted + QUICK_READ_MS);
+  const progressWhenDue = () => {
+    if (io.now().getTime() >= lineDue()) progress();
+  };
+  /** Waits, stopping to print the line that falls due more than `spare` before the end. */
+  async function waitWithProgress(
+    ms: number,
+    sleep: (ms: number) => Promise<void>,
+    spare = 0,
+  ): Promise<void> {
+    let left = ms;
+    while (left > 0) {
+      const due = Math.max(1, lineDue() - io.now().getTime());
+      const step = due + spare < left ? due : left;
+      await sleep(step);
+      left -= step;
+      if (left > 0) progressWhenDue();
+    }
+  }
+  /** For the requests: their waits for the rate limit and between retries count too. */
+  const readingIo: Io = { ...io, sleep: (ms) => waitWithProgress(ms, (n) => io.sleep(n)) };
 
   const writeLines = (lines: string[]) => {
     if (lines.length === 0) return;
@@ -345,7 +389,8 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
       let retrySoon = false;
       const now = io.now().getTime();
       const end = now - lag;
-      behindMax = Math.max(behindMax, Math.round((end - cursor) / 1000));
+      readStarted = now;
+      behind();
       // Read the window in steps of at most a day, saving the place after every page.
       while (cursor < end && !stopping) {
         // One query per step: a paging cookie belongs to its query, so the window stays fixed,
@@ -359,7 +404,7 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
           let page: Awaited<ReturnType<typeof readLogs>>;
           try {
             sent.push(io.now().getTime());
-            page = await readLogs(io, target, "logs", {
+            page = await readLogs(readingIo, target, "logs", {
               sources,
               from: new Date(stepFrom),
               to: new Date(stepEnd),
@@ -403,6 +448,8 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
           else cursor = stepEnd;
           for (const [fp, t] of seen) if (t < cursor - overlap) seen.delete(fp);
           save();
+          behind();
+          progressWhenDue();
         } while (cookie && !stopping);
         if (!ok) {
           retrySoon = true;
@@ -411,21 +458,14 @@ export async function runFeed(ctx: RunContext): Promise<ExitCode> {
         if (cookie) break; // stopped mid-step: the state holds the place
         if (timeUp() && cursor < end && sent.length >= maxRate) break;
       }
-      const t = io.now().getTime();
-      if (t - lastProgress >= MINUTE_MS) {
-        const behind = Math.max(0, Math.round((t - lag - cursor) / 1000));
-        io.err(
-          `${utc(new Date(t)).slice(11, 16)} cursor ${utc(new Date(cursor)).slice(11, 19)}, ${behind}s behind now − lag | +${(events - eventsAtProgress).toLocaleString("en-US")} events (${events.toLocaleString("en-US")} in all) | ${sent.length} requests in the last minute\n`,
-        );
-        lastProgress = t;
-        eventsAtProgress = events;
-      }
+      if (io.now().getTime() - lastProgress >= MINUTE_MS) progress();
       if (stopping) {
         stoppedBy = "interrupt";
         break;
       }
       if (timeUp()) break;
-      await nap(retrySoon ? ERROR_WAIT_MS : every);
+      // The next read prints the line that falls due right as this wait ends.
+      await waitWithProgress(retrySoon ? ERROR_WAIT_MS : every, nap, QUICK_READ_MS);
     }
   } catch (e) {
     if (!(e instanceof ApiError) || !failure) throw e;

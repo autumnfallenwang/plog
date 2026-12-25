@@ -1,6 +1,6 @@
 # Shipping PAIC logs to Elasticsearch, Loki or another engine
 
-**Updated:** 2026-12-21 (M6: tested end to end)
+**Updated:** 2026-12-25 (Loki's line limit; tested end to end in M6, 2026-12-21)
 
 plog never runs a log backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)). It gets the events out of PAIC; a standard shipper you already run carries them into the engine you already run.
 
@@ -63,5 +63,7 @@ All four found every event of a request sent during a live feed (2026-12-22). id
 - Keep the labels few: `job`, `env` and `source`; the transaction id and the level go in structured metadata (`allow_structured_metadata`, on by default with schema v13). The level comes from `payload.level`, from environment-access's `payload.severity`, or from the start of an idm-core line.
 - Loki keeps no id, so an event shipped twice is stored twice: keep the shipper's read positions on lasting disk (Alloy's `--storage.path`; the Collector's `file_storage` extension).
 - Loki refuses an entry more than about an hour older than the newest it already has for the same stream (half of `max_chunk_age`, 2 h by default), and anything older than `reject_old_samples_max_age` (often a week). In the test, the oldest events of a 1-hour backfill shipped alongside newer ones were refused. Ship a long backfill on its own, before live events.
+- Loki refuses lines over 256 KB (`max_line_size` in its `limits_config`), and a few events are larger: in a day of 1.4 million events on a dev tenant one was, a 273 KB line of idm-core. To store them, raise the limit, for example `max_line_size: 1MB`. The event stays in the feed's files either way.
+- The shipper's own numbers mislead here: it reports the whole batch as dropped, though Loki keeps the rest of it. Checked with 200 made-up events, one of them 300 KB, and Loki 3.3: with the default limit 199 arrived, while Alloy 1.5 and the Collector 0.115 each reported 200 dropped; with `max_line_size: 1MB` all 200 arrived whole, through both.
 
 **Anything else** that reads JSON lines (Vector, Fluent Bit, Splunk's universal forwarder, Datadog's agent): one event per line, exactly as PAIC returned it (`payload`, `source`, `timestamp`, `type`). Use `timestamp` (RFC 3339, nanoseconds) for time, `source` as the stream, `payload.transactionId` as the trace id, `payload.level` or `payload.severity` or the start of a text line for the level, and keep text payloads (`type: text/plain`) apart from JSON ones.

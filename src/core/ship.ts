@@ -114,6 +114,9 @@ export function alloy(s: ShipSettings): string {
 // Keep Alloy's --storage.path on lasting disk: Loki doesn't drop an event shipped twice.
 // Loki refuses entries more than about an hour older than the newest it has for the same
 // stream: ship a long backfill before live events, not alongside them.
+// Loki also refuses lines over 256 KB, which a few events are: raise max_line_size in Loki's
+// limits_config to store them. Alloy then counts the whole batch as dropped, though Loki kept
+// the rest; the event stays in the feed's files.
 local.file_match "plog" {
   path_targets = [{"__path__" = ${q(s.path)}, "job" = "plog", "env" = ${q(s.env)}}]
 }
@@ -174,11 +177,18 @@ export function otel(s: ShipSettings): string {
     );
     names.push("elasticsearch");
   }
+  // Checked with Loki 3.3: 199 of 200 events arrived, and the Collector said "dropped_items": 200.
+  const limit = s.to.includes("loki")
+    ? `# Loki refuses lines over 256 KB, which a few events are: raise max_line_size in Loki's
+# limits_config to store them. The Collector then reports the whole batch as dropped, though Loki
+# kept the rest; the event stays in the feed's files.
+`
+    : "";
   return `# OpenTelemetry Collector contrib (tested with 0.115) → ${names.join(" and ")}, for plog feed's files.
 # The body is the event's own line; source and transaction id become attributes (in Loki,
 # structured metadata: trace_id). Keep the Collector's file storage if you add one: neither
 # engine drops an event shipped twice from here.
-receivers:
+${limit}receivers:
   filelog:
     include: [${q(s.path)}]
     start_at: beginning

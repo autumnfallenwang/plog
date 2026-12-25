@@ -1,6 +1,6 @@
 # 0021: `plog feed`: a complete, lagged, resumable stream for log engines
 
-- **Status:** accepted
+- **Status:** accepted; the size of events corrected on 2026-12-25
 - **Date:** 2026-12-21
 
 ## Context
@@ -10,7 +10,7 @@ M6 ([ADR 0020](0020-engine-feed-and-analysis-before-skill-and-release.md)) gives
 The M6 live check (progress, 2026-12-21) measured what a stream built on search costs and how far behind live it must stay:
 - everything was searchable 45 s later on a busy sandbox source (8% of the newest 15 s at first) and within 60 s on a dev tenant;
 - most sources are light (1–120 events a minute), but `idm-everything` (`idm-core`'s text lines) ran at 17,000–22,000 a minute on the sandbox and dev tenants and 429 on staging. Searched completely, that is 20+ pages of 1,000 a minute, while other readers already used about half of the shared 60 requests a minute;
-- events were at most 7.6 KB, far under line limits such as Loki's 256 KB.
+- events were at most 7.6 KB in that check. **Corrected on 2026-12-25:** a few are much larger. A whole day on a dev tenant had one of 273 KB, over Loki's default limit of 256 KB a line, and Loki refused it ([shipping.md](../shipping.md#what-each-engine-needs)). The feed's files hold it.
 
 Polling log tools that need completeness stay behind now and overlap their windows ([research](../research/tail-late-events.md#how-other-tools-handle-it)).
 

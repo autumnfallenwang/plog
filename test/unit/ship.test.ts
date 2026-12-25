@@ -77,6 +77,17 @@ describe("plog ship configs", () => {
     expect(Object.keys(loki.exporters)).toEqual(["otlphttp/loki"]);
   });
 
+  it("the configs for Loki name its line limit, and only those", () => {
+    for (const cfg of [
+      render("alloy", S),
+      render("otel", S),
+      render("otel", { ...S, to: ["loki"] }),
+    ])
+      expect(cfg).toMatch(/256 KB[\s\S]*max_line_size/);
+    expect(render("otel", { ...S, to: ["es"] })).not.toContain("max_line_size");
+    expect(render("filebeat", S)).not.toContain("max_line_size");
+  });
+
   it("plog ship prints them, and refuses an unknown shipper or an env no index can carry", async () => {
     const r = await run(["ship", "alloy", "--env", "prod", "--path", S.path, "--loki", S.loki]);
     expect(r.code).toBe(0);

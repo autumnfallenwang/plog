@@ -119,6 +119,7 @@ export const ship: CommandSpec = {
   notes: [
     "Elasticsearch: install es-template first; each event gets an id from its own text, so an event shipped twice is stored once, and idm-core's text lines are searchable in full.",
     "Loki keeps no id: keep the shipper's read positions (Alloy's --storage.path) on lasting disk, or a restart ships events twice. It also refuses entries more than about an hour older than the newest of their stream: ship a long backfill before live events, not alongside them.",
+    "Loki refuses lines over 256 KB, and a few events are larger: to store them, raise max_line_size in Loki's limits_config. The shipper then reports the whole batch as dropped, though only the large event is missing. It stays in the feed's files.",
     "The files keep the original events; these configs add the fields an engine needs (time, level, source, transaction id).",
   ],
   seeAlso: ["plog feed", "plog help shipping"],

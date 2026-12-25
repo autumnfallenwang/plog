@@ -4,8 +4,16 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-25
+
+- **A 24-hour `feed` with `0.1.0-rc.5`** on a dev tenant, read-only, each hour compared with the log API event by event: 1,395,849 events, 0 missing, 0 extra, 0 twice; 775,198 more in 55 minutes of a busier tenant, the same. It went through a planned stop, a network cut of 10 minutes and a burst of 417,000 events in 10 minutes. About 140 MB of memory, 292 MB at most. Two findings, neither of which loses events in the files, fixed on `fix/feed-progress-loki-limit`:
+  - **No progress line while catching up,** for up to 21 minutes: the line came only after a whole read. It comes every minute now, also between pages and in waits for `--max-rate` or the tenant's limit. A read of under 15 seconds still prints it at the end, so a feed that keeps up doesn't look behind.
+  - **Loki refused one event of 273 KB** (its limit is 256 KB a line), and Alloy reported 248 lines dropped. Made again with 200 made-up events, one of 300 KB, in a throwaway Loki 3.3: 199 arrive, through Alloy and through the Collector, and both report 200 dropped; with `max_line_size: 1MB` all 200 arrive. The configs, the help and [shipping.md](shipping.md) say so, and [ADR 0021](adr/0021-feed-complete-lagged-resumable.md) no longer says that events stay under 7.6 KB.
+- **Tests on real tenants with `0.1.0-rc.5`:** all 91 pass.
+
 ## 2026-12-23
 
+- **`0.1.0-rc.5` is out,** on npm and the release page, both installs tried.
 - **`0.1.0-rc.5` prepared:** rc.4 with the five fixes below, for the 8 tests on real tenants that failed.
 
 ## 2026-12-22
