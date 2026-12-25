@@ -2,7 +2,7 @@
 
 What plog includes so far and next, the questions still open, and the milestones, in the order of [ADR 0020](adr/0020-engine-feed-and-analysis-before-skill-and-release.md). Progress against this plan is logged in [progress.md](progress.md).
 
-**Updated:** 2026-12-22
+**Updated:** 2026-12-25 (0.1.0 is out)
 
 ---
 
@@ -16,12 +16,21 @@ What plog includes so far and next, the questions still open, and the milestones
 - **Tail:** live events to a file, de-duplicated, survives rate limits and network errors.
 - **Help:** one spec per command, `-h` / `-hh` / `-hhh`, `--help --json`, help topics, errors that teach ([ADR 0014](adr/0014-help-system.md)); shared options, exit codes and plog's home folder ([ADR 0019](adr/0019-shared-options-exit-codes-home.md)); time input ([ADR 0018](adr/0018-time-input.md)).
 
-### Next, in order
+### Built since, in this order (M6–M11)
 
 1. **The feed for log engines (M6):** a complete, resumable stream of the original events for standard shippers, and shipping configs tested end to end with Elasticsearch and Loki ([shipping.md](shipping.md)). plog stays a general-purpose CLI: it runs no backend and has no per-backend output ([ADR 0012](adr/0012-no-log-backends-ship-with-standard-tools.md)).
 2. **Agent analysis:** `stats` + `patterns` (M7), `trace` + `changes` (M8), `watch` + `incident` (M9) ([later-features.md](later-features.md)).
 3. **The skill** (M10): `skills/plog/` and `skill install | uninstall | list | show` ([ADR 0013](adr/0013-official-agent-skill.md), [ADR 0026](adr/0026-skill-install-both-here-update-uninstall.md)), written once the commands it teaches exist.
-4. **The first release** (M11): npm (`@autumnfallenwang/plog`, [ADR 0017](adr/0017-package-name.md)) and the GitHub release page with single programs, install scripts, the skill zip and checksums, from one pipeline ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)). It ships every command built by then.
+4. **The first release** (M11): npm (`@autumnfallenwang/plog`, [ADR 0017](adr/0017-package-name.md)) and the GitHub release page with single programs, install scripts, the skill zip and checksums, from one pipeline ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)). It ships every command built by then. `0.1.0` came out on 2026-12-25.
+
+### Next
+
+Two runs that the tests before 0.1.0 didn't cover:
+
+- `feed` through a real tenant restart: no tenant restarted during the 24-hour run.
+- A day-long `feed` into Elasticsearch: the 24-hour run went into Loki; Elasticsearch had shorter ones.
+
+New features come from [later-features.md](later-features.md), when real use needs them.
 
 The full behaviour is in [design.md](design.md).
 
@@ -130,9 +139,9 @@ Done ([progress](progress.md#2026-12-22), [ADR 0026](adr/0026-skill-install-both
 
 What an installed plog must not get wrong, found by reading the needs, the design and the CLI side by side ([progress](progress.md#2026-12-22)): split large events are joined for the analysis commands ([ADR 0027](adr/0027-join-split-entries-when-analysing.md)); output files are private and `plog-out/` ignores itself in git ([ADR 0028](adr/0028-output-files-are-private.md)); the skill is tried by both agents on a live sandbox; and, from that try, the baseline of `patterns` is a sample when it is too long to read ([ADR 0029](adr/0029-patterns-baseline-is-a-sample.md)).
 
-### M11: first release 🔄
+### M11: first release ✅
 
-Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)):
+`0.1.0` is on npm and on the release page since 2026-12-25 ([progress](progress.md#2026-12-25), [ADR 0030](adr/0030-one-tag-to-npm-and-github.md), [ADR 0031](adr/0031-single-programs-with-bun.md)):
 
 - ✅ `release.yml`, the five single programs with the skill inside, install scripts, checksums, the 0.1.0 changelog; proxies and network errors that read the same in both.
 - ✅ On GitHub: the `release` environment with a reviewer, and a rule that nobody can move or delete a `v*` tag.
@@ -149,4 +158,4 @@ Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-t
 - ✅ `0.1.0-rc.5` through the pipeline, and the tests again: all 91 pass, the 8 that had failed included.
 - ✅ A 24-hour `feed` on a dev tenant ([progress](progress.md#2026-12-25)): 1,395,849 events, none missing and none twice. Its two findings are fixed: progress while catching up, and Loki's line limit explained.
 - ✅ Both installs tried on Linux from the published files: npm, also by a person who has used it since rc.1, and the single program with the install script.
-- ⬜ `v0.1.0` through the pipeline, which also moves npm's `latest` from rc.1.
+- ✅ `v0.1.0` through the pipeline: npm's `latest` moved from rc.1 to 0.1.0, and both installs tried again from the published files.

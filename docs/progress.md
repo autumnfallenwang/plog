@@ -6,6 +6,9 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-25
 
+- **`0.1.0` is out,** the first release: on npm, where `latest` moved from rc.1 to it, and on the release page, through the pipeline. The README's npm and install script commands, tried on Linux from the published files, both give 0.1.0. npm's `next` still points to rc.5, so `@next` installs the older version.
+  - **Before the tag,** the tests on real tenants with the finished package: 85 of the 86 read-only ones pass; one was skipped, because it needs a 5xx from IDM and there was none that day (it passed with rc.5). 5,390 events of a live `feed` arrived exactly once in all four places, through Filebeat, Alloy and the Collector.
+  - **The rehearsal** needed its Apple silicon job started a second time, because GitHub had no such machine free. The release itself got one on the first try.
 - **`0.1.0` prepared:** rc.5 with the two changes below, the date in the changelog and the README's status line.
   - **Checked:** 921 tests on Node 26, Node 22.12 and Bun; the release files built and tried on Linux; 10 faults put in on purpose, all caught (three only after stricter tests).
   - **Live, read-only,** with the single program: 9 minutes of `feed` on a busy tenant with all of `idm-core`, about 10 minutes behind all the time: 179,829 events, none twice, and a progress line every 60 seconds.
