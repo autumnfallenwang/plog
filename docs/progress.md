@@ -6,6 +6,9 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-25
 
+- **`0.1.0` prepared:** rc.5 with the two changes below, the date in the changelog and the README's status line.
+  - **Checked:** 921 tests on Node 26, Node 22.12 and Bun; the release files built and tried on Linux; 10 faults put in on purpose, all caught (three only after stricter tests).
+  - **Live, read-only,** with the single program: 9 minutes of `feed` on a busy tenant with all of `idm-core`, about 10 minutes behind all the time: 179,829 events, none twice, and a progress line every 60 seconds.
 - **A 24-hour `feed` with `0.1.0-rc.5`** on a dev tenant, read-only, each hour compared with the log API event by event: 1,395,849 events, 0 missing, 0 extra, 0 twice; 775,198 more in 55 minutes of a busier tenant, the same. It went through a planned stop, a network cut of 10 minutes and a burst of 417,000 events in 10 minutes. About 140 MB of memory, 292 MB at most. Two findings, neither of which loses events in the files, fixed on `fix/feed-progress-loki-limit`:
   - **No progress line while catching up,** for up to 21 minutes: the line came only after a whole read. It comes every minute now, also between pages and in waits for `--max-rate` or the tenant's limit. A read of under 15 seconds still prints it at the end, so a feed that keeps up doesn't look behind.
   - **Loki refused one event of 273 KB** (its limit is 256 KB a line), and Alloy reported 248 lines dropped. Made again with 200 made-up events, one of 300 KB, in a throwaway Loki 3.3: 199 arrive, through Alloy and through the Collector, and both report 200 dropped; with `max_line_size: 1MB` all 200 arrive. The configs, the help and [shipping.md](shipping.md) say so, and [ADR 0021](adr/0021-feed-complete-lagged-resumable.md) no longer says that events stay under 7.6 KB.

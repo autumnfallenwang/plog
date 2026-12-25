@@ -2,7 +2,7 @@
 
 All notable changes are listed here, one section per release. Versions follow [semantic versioning](https://semver.org/); 0.x until the v1 commands settle.
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-25)
 
 The first release: PAIC logs for coding agents and log engines, read-only.
 
@@ -34,6 +34,8 @@ The first release: PAIC logs for coding agents and log engines, read-only.
 **Safety**
 
 - plog never changes a tenant. Output files and profiles are readable by their owner only, and `plog-out/` ignores itself in git. `--mask` hides tokens, passwords, cookies and emails in what is printed.
+
+*The rest is for those who used a test version: what changed from one to the next.*
 
 ### Changed since 0.1.0-rc.5
 

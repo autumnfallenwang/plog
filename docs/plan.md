@@ -148,4 +148,5 @@ Built and tried on every system; not released yet ([ADR 0030](adr/0030-one-tag-t
 - ✅ What 22 new tests with everyday questions found with rc.4, fixed ([progress](progress.md#2026-12-22), [ADR 0034](adr/0034-what-failed-without-an-error-line.md)): record changes and syncs in words, failed requests as problems, and two gaps in the help.
 - ✅ `0.1.0-rc.5` through the pipeline, and the tests again: all 91 pass, the 8 that had failed included.
 - ✅ A 24-hour `feed` on a dev tenant ([progress](progress.md#2026-12-25)): 1,395,849 events, none missing and none twice. Its two findings are fixed: progress while catching up, and Loki's line limit explained.
-- ⬜ Both installs tried by a person, then `v0.1.0`, with the date in the changelog and the README's status line up to date.
+- ✅ Both installs tried on Linux from the published files: npm, also by a person who has used it since rc.1, and the single program with the install script.
+- ⬜ `v0.1.0` through the pipeline, which also moves npm's `latest` from rc.1.

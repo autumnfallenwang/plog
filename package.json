@@ -1,6 +1,6 @@
 {
   "name": "@autumnfallenwang/plog",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0",
   "description": "Agent-first command line for PingOne Advanced Identity Cloud (PAIC) logs",
   "license": "MIT",
   "repository": {

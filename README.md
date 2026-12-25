@@ -2,7 +2,7 @@
 
 An agent-first command line for **PingOne Advanced Identity Cloud (PAIC) logs**. It searches and tails tenant logs the way a coding agent needs them: an explicit time window, filters that run on the tenant, raw events saved to files, and one short JSON summary that says exactly what was covered.
 
-**Status:** every command below works. Test versions of the first release, 0.1.0, are out: `npm i -g @autumnfallenwang/plog@next`, or a program from the [releases page](https://github.com/autumnfallenwang/plog/releases) ([the plan](docs/plan.md), [progress](docs/progress.md)). The commands under [Install](#install) work from 0.1.0 on.
+**Status:** 0.1.0 is the first release ([changelog](CHANGELOG.md)). Versions stay 0.x until the commands settle, so a later one can still change them; the changelog says so when it does. What's next is in [the plan](docs/plan.md).
 
 ## Why
 

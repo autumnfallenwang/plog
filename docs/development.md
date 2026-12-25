@@ -67,7 +67,7 @@ plog/
 ```jsonc
 {
   "name": "@autumnfallenwang/plog",               // ADR 0017; the command is plog
-  "version": "0.1.0-dev",                      // 0.1.0 at the release (M11)
+  "version": "0.1.0",                          // the last release, or the one being prepared
   "type": "module",
   "bin": { "plog": "dist/cli.js" },           // tsup output, starts with #!/usr/bin/env node
   "files": ["dist", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
